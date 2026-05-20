@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"time"
 
 	"golang-rest-api-template/pkg/cache"
@@ -17,10 +16,6 @@ import (
 
 // BooksListCacheGenKey is the Redis key for the books list cache generation counter.
 const BooksListCacheGenKey = "v1:books:list_cache_gen"
-
-// BooksListCacheStalePrefix is the Redis key prefix for marking a generation as stale
-// when cache invalidation fails. Keys are of the form "v1:books:list_cache_stale:{gen}".
-const BooksListCacheStalePrefix = "v1:books:list_cache_stale:"
 
 // Sentinel errors for ListBooks singleflight and callers (e.g. HTTP handlers).
 var (
@@ -62,47 +57,14 @@ func (s *BookService) cacheGeneration(ctx context.Context) int64 {
 	return n
 }
 
-// bumpListCacheGeneration invalidates all cached list pages by incrementing a
-// global generation counter (BooksListCacheGenKey). All cached list keys embed
-// the generation, so bumping it causes every offset/limit page to miss on the
-// next read without requiring Redis KEYS or SCAN (#123).
-func (s *BookService) bumpListCacheGeneration(ctx context.Context) error {
+// bumpListCacheGeneration invalidates cached list pages by incrementing a global
+// generation counter (BooksListCacheGenKey). Cached keys embed the generation, so
+// readers miss without scanning or KEYS on Redis (#123).
+func (s *BookService) bumpListCacheGeneration(ctx context.Context) {
 	if s == nil || s.redis == nil {
-		return nil
+		return
 	}
-	_, err := s.redis.Incr(ctx, BooksListCacheGenKey).Result()
-	if err != nil {
-		return fmt.Errorf("bump list cache generation: %w", err)
-	}
-	return nil
-}
-
-// afterBookListChanged is the single entry point for invalidating the list cache
-// after any write that changes the list content or ordering.
-//
-// ALL write operations that modify the list MUST call this after a successful database
-// write:
-//   - CreateBook (adds a new entry)
-//   - ReplaceBook / PatchBook (changes entry fields visible in list)
-//   - DeleteBook (removes an entry)
-//
-// Call ONLY after the database write succeeds; never call on error paths.
-//
-// If cache invalidation fails, a stale marker is written to prevent new cache entries
-// from being written under the now-invalid generation. The write result is never rolled
-// back; callers should log the error but still return success to the user.
-//
-// Future cache invalidation changes (e.g. clearing individual keys) are added here.
-func (s *BookService) afterBookListChanged(ctx context.Context) error {
-	if err := s.bumpListCacheGeneration(ctx); err != nil {
-		gen := s.cacheGeneration(ctx)
-		staleKey := BooksListCacheStalePrefix + fmt.Sprintf("%d", gen)
-		if markErr := s.redis.Set(ctx, staleKey, "1", time.Hour).Err(); markErr != nil {
-			log.Printf("WARNING: failed to set stale marker after cache invalidation failure: %v (original err: %v)", markErr, err)
-		}
-		return fmt.Errorf("afterBookListChanged: %w", err)
-	}
-	return nil
+	_, _ = s.redis.Incr(ctx, BooksListCacheGenKey).Result()
 }
 
 // ListBooks returns books for offset/limit using Redis list cache and singleflight on miss.
@@ -128,14 +90,6 @@ func (s *BookService) ListBooks(ctx context.Context, offset, limit int) ([]model
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v", ErrListBooksDB, err)
 		}
-
-		staleKey := BooksListCacheStalePrefix + fmt.Sprintf("%d", gen)
-		staleVal, staleErr := s.redis.Get(ctx, staleKey).Result()
-		if staleErr == nil && staleVal == "1" {
-			log.Printf("WARNING: skipping cache write for stale generation %d (cache invalidation failed earlier)", gen)
-			return loaded, nil
-		}
-
 		serializedBooks, err := json.Marshal(loaded)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v", ErrListBooksMarshal, err)
@@ -151,17 +105,13 @@ func (s *BookService) ListBooks(ctx context.Context, offset, limit int) ([]model
 	return out.([]models.Book), nil
 }
 
-// CreateBook persists a new book owned by ownerID.
-// The list cache is invalidated after a successful create so new entries
-// become visible on the next list read (see afterBookListChanged).
+// CreateBook persists a new book owned by ownerID and bumps the list cache generation.
 func (s *BookService) CreateBook(ctx context.Context, ownerID uint, title, author string) (*models.Book, error) {
 	book := &models.Book{OwnerID: ownerID, Title: title, Author: author}
 	if err := s.store.Create(book); err != nil {
 		return nil, err
 	}
-	if err := s.afterBookListChanged(ctx); err != nil {
-		log.Printf("WARNING: cache invalidation failed after CreateBook (book_id=%d): %v", book.ID, err)
-	}
+	s.bumpListCacheGeneration(ctx)
 	return book, nil
 }
 
@@ -171,8 +121,6 @@ func (s *BookService) GetBook(_ context.Context, id uint) (*models.Book, error) 
 }
 
 // ReplaceBook replaces title and author when actorID owns the book (PUT semantics).
-// The list cache is invalidated after a successful update so the changed
-// fields are reflected in subsequent list reads (see afterBookListChanged).
 func (s *BookService) ReplaceBook(ctx context.Context, actorID, id uint, title, author string) (*models.Book, error) {
 	b, err := s.store.FirstByID(id)
 	if err != nil {
@@ -185,15 +133,11 @@ func (s *BookService) ReplaceBook(ctx context.Context, actorID, id uint, title, 
 	if err != nil {
 		return nil, err
 	}
-	if err := s.afterBookListChanged(ctx); err != nil {
-		log.Printf("WARNING: cache invalidation failed after ReplaceBook (book_id=%d): %v", id, err)
-	}
+	s.bumpListCacheGeneration(ctx)
 	return book, nil
 }
 
 // PatchBook applies a partial update for any non-nil title/author pointers (PATCH semantics).
-// The list cache is invalidated after a successful update so the changed
-// fields are reflected in subsequent list reads (see afterBookListChanged).
 func (s *BookService) PatchBook(ctx context.Context, actorID, id uint, title, author *string) (*models.Book, error) {
 	b, err := s.store.FirstByID(id)
 	if err != nil {
@@ -206,15 +150,11 @@ func (s *BookService) PatchBook(ctx context.Context, actorID, id uint, title, au
 	if err != nil {
 		return nil, err
 	}
-	if err := s.afterBookListChanged(ctx); err != nil {
-		log.Printf("WARNING: cache invalidation failed after PatchBook (book_id=%d): %v", id, err)
-	}
+	s.bumpListCacheGeneration(ctx)
 	return book, nil
 }
 
-// DeleteBook removes a book when actorID owns it.
-// The list cache is invalidated after a successful delete so the removed
-// entry no longer appears in list reads (see afterBookListChanged).
+// DeleteBook removes a book when actorID owns it, then bumps list cache generation.
 func (s *BookService) DeleteBook(ctx context.Context, actorID, id uint) error {
 	b, err := s.store.FirstByID(id)
 	if err != nil {
@@ -226,8 +166,6 @@ func (s *BookService) DeleteBook(ctx context.Context, actorID, id uint) error {
 	if err := s.store.DeleteByID(id); err != nil {
 		return err
 	}
-	if err := s.afterBookListChanged(ctx); err != nil {
-		log.Printf("WARNING: cache invalidation failed after DeleteBook (book_id=%d): %v", id, err)
-	}
+	s.bumpListCacheGeneration(ctx)
 	return nil
 }

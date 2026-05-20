@@ -186,7 +186,6 @@ func TestFindBooksLimitCappedAtMax(t *testing.T) {
 	gomock.InOrder(
 		mockCache.EXPECT().Get(gomock.Any(), service.BooksListCacheGenKey).Return(redis.NewStringResult("", redis.Nil)),
 		mockCache.EXPECT().Get(gomock.Any(), service.BooksListDataCacheKey(0, 0, findBooksMaxLimit)).Return(redis.NewStringResult("", redis.Nil)),
-		mockCache.EXPECT().Get(gomock.Any(), service.BooksListCacheStalePrefix+"0").Return(redis.NewStringResult("", redis.Nil)),
 	)
 	mockCache.EXPECT().Set(gomock.Any(), service.BooksListDataCacheKey(0, 0, findBooksMaxLimit), gomock.Any(), time.Minute).Return(redis.NewStatusResult("OK", nil)).Times(1)
 
@@ -297,8 +296,6 @@ func TestCreateBookCacheIncrError(t *testing.T) {
 
 	mockStore.EXPECT().Create(gomock.Any()).Return(nil)
 	mockCache.EXPECT().Incr(gomock.Any(), service.BooksListCacheGenKey).Return(redis.NewIntResult(0, errors.New("incr error")))
-	mockCache.EXPECT().Get(gomock.Any(), service.BooksListCacheGenKey).Return(redis.NewStringResult("", redis.Nil))
-	mockCache.EXPECT().Set(gomock.Any(), service.BooksListCacheStalePrefix+"0", "1", time.Hour).Return(redis.NewStatusResult("OK", nil))
 
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequest("POST", "/books", bytes.NewBuffer(requestBody))
@@ -677,7 +674,6 @@ func TestFindBooks(t *testing.T) {
 	gomock.InOrder(
 		mockCache.EXPECT().Get(gomock.Any(), service.BooksListCacheGenKey).Return(redis.NewStringResult("0", nil)),
 		mockCache.EXPECT().Get(gomock.Any(), service.BooksListDataCacheKey(0, 0, 10)).Return(redis.NewStringResult("", redis.Nil)),
-		mockCache.EXPECT().Get(gomock.Any(), service.BooksListCacheStalePrefix+"0").Return(redis.NewStringResult("", redis.Nil)),
 	)
 	mockCache.EXPECT().Set(gomock.Any(), service.BooksListDataCacheKey(0, 0, 10), gomock.Any(), time.Minute).Return(redis.NewStatusResult("OK", nil)).Times(1)
 

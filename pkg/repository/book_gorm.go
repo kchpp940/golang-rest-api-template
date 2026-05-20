@@ -20,7 +20,7 @@ func NewGormBookStore(db *gorm.DB) *GormBookStore {
 
 func (s *GormBookStore) List(offset, limit int) ([]models.Book, error) {
 	var out []models.Book
-	err := s.db.Order("created_at DESC, id DESC").Offset(offset).Limit(limit).Find(&out).Error
+	err := s.db.Offset(offset).Limit(limit).Find(&out).Error
 	return out, err
 }
 

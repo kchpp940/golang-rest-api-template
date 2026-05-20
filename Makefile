@@ -16,7 +16,7 @@ run-local:
 	test -f .env || { echo >&2 "Missing .env — copy .env.example to .env and set secrets (>=32 bytes each)."; exit 1; }
 	set -euo pipefail; \
 	set -a && . ./.env && set +a; \
-	export REDIS_HOST=localhost POSTGRES_HOST=localhost; \
+	export REDIS_HOST=localhost POSTGRES_HOST=localhost POSTGRES_PORT=5435; \
 	go run cmd/server/main.go
 
 up:

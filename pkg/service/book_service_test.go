@@ -173,7 +173,6 @@ func TestListBooksSingleflightCoalescesConcurrentMiss(t *testing.T) {
 	cached := ""
 
 	mockRedis.EXPECT().Get(gomock.Any(), BooksListCacheGenKey).Return(redis.NewStringResult("", redis.Nil)).AnyTimes()
-	mockRedis.EXPECT().Get(gomock.Any(), BooksListCacheStalePrefix+"0").Return(redis.NewStringResult("", redis.Nil)).AnyTimes()
 	mockRedis.EXPECT().Get(gomock.Any(), dataKey).DoAndReturn(func(_ context.Context, key string) *redis.StringCmd {
 		if key != dataKey {
 			return redis.NewStringResult("", errors.New("unexpected key"))
@@ -231,7 +230,6 @@ func TestListBooksRedisSetError(t *testing.T) {
 	gomock.InOrder(
 		mockRedis.EXPECT().Get(gomock.Any(), BooksListCacheGenKey).Return(redis.NewStringResult("", redis.Nil)),
 		mockRedis.EXPECT().Get(gomock.Any(), dataKey).Return(redis.NewStringResult("", redis.Nil)),
-		mockRedis.EXPECT().Get(gomock.Any(), BooksListCacheStalePrefix+"0").Return(redis.NewStringResult("", redis.Nil)),
 	)
 	mockRedis.EXPECT().Set(gomock.Any(), dataKey, gomock.Any(), time.Minute).Return(redis.NewStatusResult("", errors.New("set failed")))
 

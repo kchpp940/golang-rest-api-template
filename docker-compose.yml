@@ -18,7 +18,7 @@ services:
       POSTGRES_HOST: dockerPostgres
       POSTGRES_USER: docker
       POSTGRES_PASSWORD: password
-      POSTGRES_PORT: 5435
+      POSTGRES_PORT: 5432
       # Load from a project-root `.env` file (Compose interpolates it) or from the shell environment.
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY must be set - copy .env.example to .env and fill secrets}
       API_SECRET_KEY: ${API_SECRET_KEY:?API_SECRET_KEY must be set - copy .env.example to .env and fill secrets}
@@ -35,14 +35,13 @@ services:
       # Named volume (aligned with mongo_data); avoids bind-mounting ./.dbdata into the image context.
       - postgres_data:/var/lib/postgresql/data
     ports:
-      - "127.0.0.1:5435:5435"
+      - "127.0.0.1:5435:5432"
     environment:
       - POSTGRES_DB=go_app_dev
       - POSTGRES_USER=docker
       - POSTGRES_PASSWORD=password
-    command: -p 5435
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U docker -d go_app_dev -p 5435"]
+      test: ["CMD-SHELL", "pg_isready -U docker -d go_app_dev -p 5432"]
       interval: 5s
       timeout: 5s
       retries: 20

@@ -73,8 +73,10 @@ func configureConnPool(db *gorm.DB) error {
 
 // NewDatabase opens PostgreSQL using POSTGRES_* environment variables, retries on
 // failure, runs AutoMigrate for application models, and configures the underlying
-// sql.DB pool. It returns nil if the database cannot be opened or configured.
-func NewDatabase() *gorm.DB {
+// sql.DB pool. It returns an error if required environment variables are missing,
+// the database cannot be opened, migrations fail, or the connection pool cannot
+// be configured.
+func NewDatabase() (*gorm.DB, error) {
 	var database *gorm.DB
 	var err error
 
@@ -83,6 +85,10 @@ func NewDatabase() *gorm.DB {
 	db_user := os.Getenv("POSTGRES_USER")
 	db_pass := os.Getenv("POSTGRES_PASSWORD")
 	db_port := os.Getenv("POSTGRES_PORT")
+
+	if db_hostname == "" || db_name == "" || db_user == "" || db_pass == "" || db_port == "" {
+		return nil, fmt.Errorf("database: missing required PostgreSQL environment variables (POSTGRES_HOST, POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_PORT) — see .env.example")
+	}
 
 	dbURl := fmt.Sprintf("postgres://%s:%s@%s:%s/%s", db_user, db_pass, db_hostname, db_port, db_name)
 
@@ -96,24 +102,20 @@ func NewDatabase() *gorm.DB {
 	}
 
 	if database == nil {
-		log.Printf("Failed to initialize database after retries: %v", err)
-		return nil
+		return nil, fmt.Errorf("database: failed to connect after retries: %w", err)
 	}
 
 	if err := database.AutoMigrate(&models.Book{}); err != nil {
-		log.Printf("Failed to migrate Book model: %v", err)
-		return nil
+		return nil, fmt.Errorf("database: failed to migrate Book model: %w", err)
 	}
 
 	if err := database.AutoMigrate(&models.User{}); err != nil {
-		log.Printf("Failed to migrate User model: %v", err)
-		return nil
+		return nil, fmt.Errorf("database: failed to migrate User model: %w", err)
 	}
 
 	if err := configureConnPool(database); err != nil {
-		log.Printf("Failed to configure SQL connection pool: %v", err)
-		return nil
+		return nil, fmt.Errorf("database: failed to configure SQL connection pool: %w", err)
 	}
 
-	return database
+	return database, nil
 }
