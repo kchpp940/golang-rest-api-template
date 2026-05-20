@@ -1,9 +1,6 @@
 package api
 
 import (
-	"os"
-	"strconv"
-	"strings"
 	"time"
 
 	"golang-rest-api-template/pkg/cache"
@@ -23,17 +20,28 @@ import (
 )
 
 // NewRouter builds the Gin engine with middleware, Swagger, and API routes.
-func NewRouter(logger *zap.Logger, mongoCollection *mongo.Collection, db *gorm.DB, redisClient cache.Cache) *gin.Engine {
+// trustedProxies is the list of upstream CIDRs/IPs that may set X-Forwarded-For.
+// maxBodyBytes is the maximum request body size in bytes.
+// requestTimeout is the per-request context timeout for /api/v1 routes; 0 disables.
+func NewRouter(
+	logger *zap.Logger,
+	mongoCollection *mongo.Collection,
+	db *gorm.DB,
+	redisClient cache.Cache,
+	trustedProxies []string,
+	maxBodyBytes int64,
+	requestTimeout time.Duration,
+) *gin.Engine {
 	books := NewBookHandler(repository.NewGormBookStore(db), redisClient)
 	users := NewUserHandler(repository.NewGormUserStore(db))
 
 	r := gin.Default()
-	if err := configureTrustedProxies(r); err != nil {
+	if err := configureTrustedProxies(r, trustedProxies); err != nil {
 		panic("api: trusted proxies: " + err.Error())
 	}
 	registerProbeRoutes(r, db, redisClient, mongoCollection)
 
-	r.Use(middleware.MaxRequestBody(maxRequestBodyBytesFromEnv()))
+	r.Use(middleware.MaxRequestBody(maxBodyBytes))
 	r.Use(middleware.RequestID())
 
 	//r.Use(gin.Logger())
@@ -47,7 +55,7 @@ func NewRouter(logger *zap.Logger, mongoCollection *mongo.Collection, db *gorm.D
 
 	docs.SwaggerInfo.BasePath = "/api/v1"
 	v1 := r.Group("/api/v1")
-	v1.Use(middleware.RequestContextTimeoutFromEnv())
+	v1.Use(middleware.RequestContextTimeout(requestTimeout))
 	{
 		v1.GET("/", books.Healthcheck)
 		v1.GET("/books", middleware.APIKeyAuth(), books.FindBooks)
@@ -66,34 +74,12 @@ func NewRouter(logger *zap.Logger, mongoCollection *mongo.Collection, db *gorm.D
 }
 
 // configureTrustedProxies sets which upstreams may influence ClientIP via
-// X-Forwarded-For and related headers. If GIN_TRUSTED_PROXIES is unset or
-// blank, no proxies are trusted (equivalent to SetTrustedProxies(nil)), so
-// ClientIP reflects the direct TCP peer only. Otherwise the value is a
-// comma-separated list of IPs or CIDRs accepted by gin.Engine.SetTrustedProxies.
-func configureTrustedProxies(engine *gin.Engine) error {
-	raw := strings.TrimSpace(os.Getenv("GIN_TRUSTED_PROXIES"))
-	if raw == "" {
+// X-Forwarded-For and related headers. A nil/empty list means no proxies are
+// trusted (equivalent to SetTrustedProxies(nil)), so ClientIP reflects the
+// direct TCP peer only.
+func configureTrustedProxies(engine *gin.Engine, proxies []string) error {
+	if len(proxies) == 0 {
 		return engine.SetTrustedProxies(nil)
 	}
-	var list []string
-	for _, p := range strings.Split(raw, ",") {
-		if s := strings.TrimSpace(p); s != "" {
-			list = append(list, s)
-		}
-	}
-	return engine.SetTrustedProxies(list)
-}
-
-// maxRequestBodyBytesFromEnv returns REQUEST_MAX_BODY_BYTES or the middleware
-// default (1 MiB). Invalid or non-positive values panic at process startup.
-func maxRequestBodyBytesFromEnv() int64 {
-	s := strings.TrimSpace(os.Getenv("REQUEST_MAX_BODY_BYTES"))
-	if s == "" {
-		return middleware.DefaultMaxRequestBodyBytes
-	}
-	n, err := strconv.ParseInt(s, 10, 64)
-	if err != nil || n <= 0 {
-		panic("api: REQUEST_MAX_BODY_BYTES must be a positive integer (bytes): " + s)
-	}
-	return n
+	return engine.SetTrustedProxies(proxies)
 }

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"golang-rest-api-template/pkg/config"
 	"golang-rest-api-template/pkg/models"
 
 	"github.com/stretchr/testify/assert"
@@ -23,34 +24,22 @@ func setupSQLiteDB(t *testing.T) *gorm.DB {
 
 func TestConfigureConnPoolSQLite(t *testing.T) {
 	db := setupSQLiteDB(t)
-	assert.NoError(t, configureConnPool(db))
+	assert.NoError(t, ConfigureConnPool(db, config.PostgresConfig{}))
 }
 
-func TestGetenvPositiveInt(t *testing.T) {
-	t.Setenv("DATABASE_TEST_GETENV_INT", "42")
-	assert.Equal(t, 42, getenvPositiveInt("DATABASE_TEST_GETENV_INT", 1))
-	t.Setenv("DATABASE_TEST_GETENV_INT", "0")
-	assert.Equal(t, 99, getenvPositiveInt("DATABASE_TEST_GETENV_INT", 99))
-}
-
-func TestGetenvPositiveDuration(t *testing.T) {
-	t.Setenv("DATABASE_TEST_GETENV_DUR", "3m")
-	assert.Equal(t, 3*time.Minute, getenvPositiveDuration("DATABASE_TEST_GETENV_DUR", time.Second))
-	t.Setenv("DATABASE_TEST_GETENV_DUR", "not-a-duration")
-	assert.Equal(t, 5*time.Second, getenvPositiveDuration("DATABASE_TEST_GETENV_DUR", 5*time.Second))
-}
-
-func TestNewDatabaseInvalidPostgresEnv(t *testing.T) {
+func TestNewDatabaseInvalidPostgresConfig(t *testing.T) {
 	originalSleep := sleep
 	sleep = func(time.Duration) {}
 	defer func() { sleep = originalSleep }()
 
-	t.Setenv("POSTGRES_HOST", "127.0.0.1")
-	t.Setenv("POSTGRES_DB", "invalid_db")
-	t.Setenv("POSTGRES_USER", "invalid_user")
-	t.Setenv("POSTGRES_PASSWORD", "invalid_pass")
-	t.Setenv("POSTGRES_PORT", "1")
+	cfg := config.PostgresConfig{
+		Host: "127.0.0.1",
+		Port: "1",
+		User: "invalid_user",
+		Password: "invalid_pass",
+		DBName: "invalid_db",
+	}
 
-	db := NewDatabase()
+	db := NewDatabase(cfg)
 	assert.Nil(t, db)
 }

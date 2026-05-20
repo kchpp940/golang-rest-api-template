@@ -5,10 +5,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"log"
-	"os"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -24,8 +20,7 @@ const MinJWTSecretKeyBytes = 32
 // The audit recommended evaluating the 10–12 range; 12 balances UX and strength.
 const defaultBcryptCost = 12
 
-// minBcryptCost is the lowest cost we accept from BCRYPT_COST (below this is weak
-// for production-style deployments).
+// minBcryptCost is the lowest cost accepted by SetBcryptCost.
 const minBcryptCost = 10
 
 var (
@@ -39,6 +34,9 @@ var (
 
 	signingMu     sync.RWMutex
 	jwtSigningKey []byte
+
+	bcryptMu   sync.RWMutex
+	bcryptCost = defaultBcryptCost
 )
 
 // Claims carries custom JWT fields plus registered (standard) JWT claims.
@@ -86,6 +84,29 @@ func ClearJWTSigningKeyForTesting() {
 	signingMu.Unlock()
 }
 
+// SetBcryptCost configures the work factor used by HashPassword for new
+// password hashes. Valid values are in [minBcryptCost, bcrypt.MaxCost]. Values
+// below minBcryptCost are clamped up; values above bcrypt.MaxCost are clamped
+// down. Must be called during startup before HashPassword is used.
+func SetBcryptCost(cost int) {
+	if cost < minBcryptCost {
+		cost = minBcryptCost
+	}
+	if cost > bcrypt.MaxCost {
+		cost = bcrypt.MaxCost
+	}
+	bcryptMu.Lock()
+	bcryptCost = cost
+	bcryptMu.Unlock()
+}
+
+// BcryptCost returns the current bcrypt cost used by HashPassword.
+func BcryptCost() int {
+	bcryptMu.RLock()
+	defer bcryptMu.RUnlock()
+	return bcryptCost
+}
+
 // JWTKeyFunc returns a jwt.Keyfunc for ParseWithClaims that only accepts
 // tokens signed with HMAC-SHA256 using key. Any other signing method
 // (including "none" and asymmetric algorithms) is rejected to prevent
@@ -99,35 +120,14 @@ func JWTKeyFunc(key []byte) jwt.Keyfunc {
 	}
 }
 
+// HashPassword returns a bcrypt hash of password using the work factor
+// configured via SetBcryptCost (default defaultBcryptCost).
 func HashPassword(password string) (string, error) {
-	cost := bcryptCostForPasswordHashing()
+	bcryptMu.RLock()
+	cost := bcryptCost
+	bcryptMu.RUnlock()
 	bytes, err := bcrypt.GenerateFromPassword([]byte(password), cost)
 	return string(bytes), err
-}
-
-// bcryptCostForPasswordHashing returns the bcrypt cost for HashPassword.
-// BCRYPT_COST overrides the default (12); it must parse as an integer in
-// [minBcryptCost, bcrypt.MaxCost]. Invalid or out-of-range values log a warning
-// and fall back to defaultBcryptCost.
-func bcryptCostForPasswordHashing() int {
-	s := strings.TrimSpace(os.Getenv("BCRYPT_COST"))
-	if s == "" {
-		return defaultBcryptCost
-	}
-	c, err := strconv.Atoi(s)
-	if err != nil {
-		log.Printf("auth: invalid BCRYPT_COST=%q, using default cost %d", s, defaultBcryptCost)
-		return defaultBcryptCost
-	}
-	if c < bcrypt.MinCost || c > bcrypt.MaxCost {
-		log.Printf("auth: invalid BCRYPT_COST=%d (must be %d–%d), using default cost %d", c, bcrypt.MinCost, bcrypt.MaxCost, defaultBcryptCost)
-		return defaultBcryptCost
-	}
-	if c < minBcryptCost {
-		log.Printf("auth: BCRYPT_COST=%d is below recommended minimum %d, using %d", c, minBcryptCost, minBcryptCost)
-		return minBcryptCost
-	}
-	return c
 }
 
 // GenerateToken issues an HS256 JWT with username and user_id claims. userID must

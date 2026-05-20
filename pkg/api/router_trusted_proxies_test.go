@@ -10,10 +10,9 @@ import (
 )
 
 func TestConfigureTrustedProxiesNilIgnoresForwardedFor(t *testing.T) {
-	t.Setenv("GIN_TRUSTED_PROXIES", "")
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	if !assert.NoError(t, configureTrustedProxies(r)) {
+	if !assert.NoError(t, configureTrustedProxies(r, nil)) {
 		return
 	}
 	r.GET("/", func(c *gin.Context) {
@@ -29,18 +28,16 @@ func TestConfigureTrustedProxiesNilIgnoresForwardedFor(t *testing.T) {
 }
 
 func TestConfigureTrustedProxiesInvalidEnvReturnsError(t *testing.T) {
-	t.Setenv("GIN_TRUSTED_PROXIES", "not-a-valid-cidr!!!")
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	err := configureTrustedProxies(r)
+	err := configureTrustedProxies(r, []string{"not-a-valid-cidr!!!"})
 	assert.Error(t, err)
 }
 
 func TestConfigureTrustedProxiesAllowsForwardedFromTrustedPeer(t *testing.T) {
-	t.Setenv("GIN_TRUSTED_PROXIES", "192.0.2.10/32")
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	if !assert.NoError(t, configureTrustedProxies(r)) {
+	if !assert.NoError(t, configureTrustedProxies(r, []string{"192.0.2.10/32"})) {
 		return
 	}
 	r.GET("/", func(c *gin.Context) {

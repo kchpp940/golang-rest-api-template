@@ -25,21 +25,6 @@ func TestRequestContextTimeoutNoOp(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, rec.Code)
 }
 
-func TestRequestContextTimeoutDurationFromEnv(t *testing.T) {
-	t.Run("empty uses default", func(t *testing.T) {
-		t.Setenv("REQUEST_CONTEXT_TIMEOUT", "")
-		assert.Equal(t, defaultRequestContextTimeout, requestContextTimeoutDurationFromEnv())
-	})
-	t.Run("off disables", func(t *testing.T) {
-		t.Setenv("REQUEST_CONTEXT_TIMEOUT", "off")
-		assert.Equal(t, time.Duration(0), requestContextTimeoutDurationFromEnv())
-	})
-	t.Run("parse duration", func(t *testing.T) {
-		t.Setenv("REQUEST_CONTEXT_TIMEOUT", "2m")
-		assert.Equal(t, 2*time.Minute, requestContextTimeoutDurationFromEnv())
-	})
-}
-
 func TestRequestContextTimeoutFiresBeforeSlowWork(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()

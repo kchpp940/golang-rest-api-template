@@ -3,11 +3,9 @@ package database
 import (
 	"fmt"
 	"log"
-	"os"
-	"strconv"
-	"strings"
 	"time"
 
+	"golang-rest-api-template/pkg/config"
 	"golang-rest-api-template/pkg/models"
 
 	"gorm.io/driver/postgres"
@@ -16,53 +14,32 @@ import (
 
 var sleep = time.Sleep
 
-const (
-	defaultPostgresMaxOpenConns    = 25
-	defaultPostgresMaxIdleConns    = 5
-	defaultPostgresConnMaxLifetime = time.Hour
-	defaultPostgresConnMaxIdleTime = 10 * time.Minute
-)
-
-func getenvPositiveInt(key string, def int) int {
-	s := strings.TrimSpace(os.Getenv(key))
-	if s == "" {
-		return def
-	}
-	n, err := strconv.Atoi(s)
-	if err != nil || n <= 0 {
-		log.Printf("database: invalid %s=%q, using default %d", key, s, def)
-		return def
-	}
-	return n
-}
-
-func getenvPositiveDuration(key string, def time.Duration) time.Duration {
-	s := strings.TrimSpace(os.Getenv(key))
-	if s == "" {
-		return def
-	}
-	d, err := time.ParseDuration(s)
-	if err != nil || d <= 0 {
-		log.Printf("database: invalid %s=%q, using default %v", key, s, def)
-		return def
-	}
-	return d
-}
-
-// configureConnPool applies *sql.DB pool settings from POSTGRES_* env vars (with
-// sane defaults). max idle connections is capped at max open.
-func configureConnPool(db *gorm.DB) error {
+// ConfigureConnPool applies sql.DB pool settings from the supplied
+// PostgresConfig. Max idle connections is capped at max open connections.
+func ConfigureConnPool(db *gorm.DB, cfg config.PostgresConfig) error {
 	sqlDB, err := db.DB()
 	if err != nil {
 		return err
 	}
-	maxOpen := getenvPositiveInt("POSTGRES_MAX_OPEN_CONNS", defaultPostgresMaxOpenConns)
-	maxIdle := getenvPositiveInt("POSTGRES_MAX_IDLE_CONNS", defaultPostgresMaxIdleConns)
+	maxOpen := cfg.MaxOpenConns
+	if maxOpen <= 0 {
+		maxOpen = 25
+	}
+	maxIdle := cfg.MaxIdleConns
+	if maxIdle <= 0 {
+		maxIdle = 5
+	}
 	if maxIdle > maxOpen {
 		maxIdle = maxOpen
 	}
-	lifetime := getenvPositiveDuration("POSTGRES_CONN_MAX_LIFETIME", defaultPostgresConnMaxLifetime)
-	idleTime := getenvPositiveDuration("POSTGRES_CONN_MAX_IDLE_TIME", defaultPostgresConnMaxIdleTime)
+	lifetime := cfg.ConnMaxLifetime
+	if lifetime <= 0 {
+		lifetime = time.Hour
+	}
+	idleTime := cfg.ConnMaxIdleTime
+	if idleTime <= 0 {
+		idleTime = 10 * time.Minute
+	}
 
 	sqlDB.SetMaxOpenConns(maxOpen)
 	sqlDB.SetMaxIdleConns(maxIdle)
@@ -71,20 +48,15 @@ func configureConnPool(db *gorm.DB) error {
 	return nil
 }
 
-// NewDatabase opens PostgreSQL using POSTGRES_* environment variables, retries on
-// failure, runs AutoMigrate for application models, and configures the underlying
-// sql.DB pool. It returns nil if the database cannot be opened or configured.
-func NewDatabase() *gorm.DB {
+// NewDatabase opens PostgreSQL using the supplied PostgresConfig, retries on
+// failure, runs AutoMigrate for application models, and configures the
+// underlying sql.DB pool. It returns nil if the database cannot be opened or
+// configured.
+func NewDatabase(cfg config.PostgresConfig) *gorm.DB {
 	var database *gorm.DB
 	var err error
 
-	db_hostname := os.Getenv("POSTGRES_HOST")
-	db_name := os.Getenv("POSTGRES_DB")
-	db_user := os.Getenv("POSTGRES_USER")
-	db_pass := os.Getenv("POSTGRES_PASSWORD")
-	db_port := os.Getenv("POSTGRES_PORT")
-
-	dbURl := fmt.Sprintf("postgres://%s:%s@%s:%s/%s", db_user, db_pass, db_hostname, db_port, db_name)
+	dbURl := fmt.Sprintf("postgres://%s:%s@%s:%s/%s", cfg.User, cfg.Password, cfg.Host, cfg.Port, cfg.DBName)
 
 	for i := 1; i <= 3; i++ {
 		database, err = gorm.Open(postgres.Open(dbURl), &gorm.Config{})
@@ -110,7 +82,7 @@ func NewDatabase() *gorm.DB {
 		return nil
 	}
 
-	if err := configureConnPool(database); err != nil {
+	if err := ConfigureConnPool(database, cfg); err != nil {
 		log.Printf("Failed to configure SQL connection pool: %v", err)
 		return nil
 	}

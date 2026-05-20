@@ -1,16 +1,25 @@
 package api
 
 import (
+	"errors"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"golang-rest-api-template/pkg/cache"
 	"golang-rest-api-template/pkg/httperr"
 	"golang-rest-api-template/pkg/httpresp"
+	"golang-rest-api-template/pkg/middleware"
 	"golang-rest-api-template/pkg/models"
 	"golang-rest-api-template/pkg/repository"
 	"golang-rest-api-template/pkg/service"
 
 	"github.com/gin-gonic/gin"
+)
+
+const (
+	findBooksMinLimit = 1
+	findBooksMaxLimit = 100
 )
 
 // BookHandler defines Gin handlers for book routes (HTTP layer only; persistence
@@ -32,6 +41,60 @@ type bookHandler struct {
 // NewBookHandler wires persistence and cache into book HTTP handlers.
 func NewBookHandler(store repository.BookPersistence, redisClient cache.Cache) *bookHandler {
 	return &bookHandler{svc: service.NewBookService(store, redisClient)}
+}
+
+func parseIDParam(c *gin.Context) (uint, bool) {
+	if c == nil {
+		return 0, false
+	}
+	value := c.Param("id")
+	id, err := strconv.ParseUint(value, 10, strconv.IntSize)
+	if err != nil {
+		httperr.Write(c, http.StatusBadRequest, "Invalid id format")
+		return 0, false
+	}
+	return uint(id), true
+}
+
+func parseOffsetLimit(c *gin.Context) (offset, limit int, ok bool) {
+	offsetQuery := strings.TrimSpace(c.DefaultQuery("offset", "0"))
+	limitQuery := strings.TrimSpace(c.DefaultQuery("limit", "10"))
+
+	o, err := strconv.Atoi(offsetQuery)
+	if err != nil {
+		httperr.Write(c, http.StatusBadRequest, "Invalid offset format")
+		return 0, 0, false
+	}
+	l, err := strconv.Atoi(limitQuery)
+	if err != nil {
+		httperr.Write(c, http.StatusBadRequest, "Invalid limit format")
+		return 0, 0, false
+	}
+	if o < 0 {
+		httperr.Write(c, http.StatusBadRequest, "offset must be >= 0")
+		return 0, 0, false
+	}
+	if l < findBooksMinLimit {
+		httperr.Write(c, http.StatusBadRequest, "limit must be at least 1")
+		return 0, 0, false
+	}
+	if l > findBooksMaxLimit {
+		l = findBooksMaxLimit
+	}
+	return o, l, true
+}
+
+// contextUserID returns the authenticated users.id set by middleware.JWTAuth.
+func contextUserID(c *gin.Context) (uint, bool) {
+	if c == nil {
+		return 0, false
+	}
+	v, ok := c.Get(middleware.ContextUserID)
+	if !ok {
+		return 0, false
+	}
+	id, ok := v.(uint)
+	return id, ok && id > 0
 }
 
 // @BasePath /api/v1
@@ -68,7 +131,18 @@ func (h *bookHandler) FindBooks(c *gin.Context) {
 	}
 	books, err := h.svc.ListBooks(c.Request.Context(), offset, limit)
 	if err != nil {
-		writeListBooksError(c, err)
+		switch {
+		case errors.Is(err, service.ErrListBooksDB):
+			httperr.Write(c, http.StatusInternalServerError, "Failed to list books")
+		case errors.Is(err, service.ErrListBooksMarshal):
+			httperr.Write(c, http.StatusInternalServerError, "Failed to marshal data")
+		case errors.Is(err, service.ErrListBooksRedis):
+			httperr.Write(c, http.StatusInternalServerError, "Failed to set cache")
+		case errors.Is(err, service.ErrListBooksUnmarshal):
+			httperr.Write(c, http.StatusInternalServerError, "Failed to unmarshal cached data")
+		default:
+			httperr.Write(c, http.StatusInternalServerError, "Failed to list books")
+		}
 		return
 	}
 	httpresp.OK(c, books)
@@ -94,13 +168,14 @@ func (h *bookHandler) CreateBook(c *gin.Context) {
 		httperr.Write(c, http.StatusUnauthorized, "Unauthorized")
 		return
 	}
-	input, ok := MustBindJSON[models.CreateBook](c)
-	if !ok {
+	var input models.CreateBook
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httperr.Write(c, http.StatusBadRequest, err.Error())
 		return
 	}
 	book, err := h.svc.CreateBook(c.Request.Context(), ownerID, input.Title, input.Author)
 	if err != nil {
-		writeBookMutationError(c, err, "Failed to create book")
+		httperr.Write(c, http.StatusInternalServerError, "Failed to create book")
 		return
 	}
 	httpresp.Created(c, book)
@@ -123,7 +198,11 @@ func (h *bookHandler) FindBook(c *gin.Context) {
 	}
 	book, err := h.svc.GetBook(c.Request.Context(), id)
 	if err != nil {
-		writeBookReadError(c, err)
+		if repository.IsBookNotFound(err) {
+			httperr.Write(c, http.StatusNotFound, "book not found")
+			return
+		}
+		httperr.Write(c, http.StatusInternalServerError, "Failed to load book")
 		return
 	}
 	httpresp.OK(c, book)
@@ -152,17 +231,26 @@ func (h *bookHandler) UpdateBook(c *gin.Context) {
 		httperr.Write(c, http.StatusUnauthorized, "Unauthorized")
 		return
 	}
-	input, ok := MustBindJSON[models.ReplaceBook](c)
-	if !ok {
-		return
-	}
+	var input models.ReplaceBook
 	id, ok := parseIDParam(c)
 	if !ok {
 		return
 	}
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httperr.Write(c, http.StatusBadRequest, err.Error())
+		return
+	}
 	book, err := h.svc.ReplaceBook(c.Request.Context(), actorID, id, input.Title, input.Author)
 	if err != nil {
-		writeBookMutationError(c, err, "Failed to update book")
+		if repository.IsBookNotFound(err) {
+			httperr.Write(c, http.StatusNotFound, "book not found")
+			return
+		}
+		if errors.Is(err, service.ErrBookForbidden) {
+			httperr.Write(c, http.StatusForbidden, "forbidden")
+			return
+		}
+		httperr.Write(c, http.StatusInternalServerError, "Failed to update book")
 		return
 	}
 	httpresp.OK(c, book)
@@ -195,8 +283,9 @@ func (h *bookHandler) PatchBook(c *gin.Context) {
 	if !ok {
 		return
 	}
-	input, ok := MustBindJSON[models.PatchBook](c)
-	if !ok {
+	var input models.PatchBook
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httperr.Write(c, http.StatusBadRequest, err.Error())
 		return
 	}
 	if input.Title == nil && input.Author == nil {
@@ -205,7 +294,15 @@ func (h *bookHandler) PatchBook(c *gin.Context) {
 	}
 	book, err := h.svc.PatchBook(c.Request.Context(), actorID, id, input.Title, input.Author)
 	if err != nil {
-		writeBookMutationError(c, err, "Failed to update book")
+		if repository.IsBookNotFound(err) {
+			httperr.Write(c, http.StatusNotFound, "book not found")
+			return
+		}
+		if errors.Is(err, service.ErrBookForbidden) {
+			httperr.Write(c, http.StatusForbidden, "forbidden")
+			return
+		}
+		httperr.Write(c, http.StatusInternalServerError, "Failed to update book")
 		return
 	}
 	httpresp.OK(c, book)
@@ -236,7 +333,15 @@ func (h *bookHandler) DeleteBook(c *gin.Context) {
 		return
 	}
 	if err := h.svc.DeleteBook(c.Request.Context(), actorID, id); err != nil {
-		writeBookMutationError(c, err, "Failed to delete book")
+		if repository.IsBookNotFound(err) {
+			httperr.Write(c, http.StatusNotFound, "book not found")
+			return
+		}
+		if errors.Is(err, service.ErrBookForbidden) {
+			httperr.Write(c, http.StatusForbidden, "forbidden")
+			return
+		}
+		httperr.Write(c, http.StatusInternalServerError, "Failed to delete book")
 		return
 	}
 	c.Status(http.StatusNoContent)
