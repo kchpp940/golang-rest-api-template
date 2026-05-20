@@ -6,7 +6,6 @@ import (
 	"golang-rest-api-template/pkg/api"
 	"golang-rest-api-template/pkg/auth"
 	"golang-rest-api-template/pkg/cache"
-	"golang-rest-api-template/pkg/config"
 	"golang-rest-api-template/pkg/database"
 	"golang-rest-api-template/pkg/middleware"
 	"log"
@@ -70,8 +69,6 @@ func main() {
 		log.Fatalf("invalid API_SECRET_KEY: %v", err)
 	}
 
-	cfg := config.LoadServerConfig()
-
 	redisClient, err := cache.NewRedisClient()
 	if err != nil {
 		log.Fatalf("redis: %v", err)
@@ -96,9 +93,9 @@ func main() {
 
 	// Gin mode comes from GIN_MODE (debug | release | test); see gin.EnvGinMode.
 	// Gin's init already applied os.Getenv("GIN_MODE"); do not override here.
-	// Use GIN_MODE=release in production so Security/XSS middleware run.
+	// Use GIN_MODE=release in production so Security/XSS middleware run (pkg/api/router.go).
 
-	r := api.NewRouter(logger, mongo, db, redisClient, cfg)
+	r := api.NewRouter(logger, mongo, db, redisClient)
 
 	const (
 		serverAddr          = ":8001"

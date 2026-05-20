@@ -37,23 +37,27 @@ func (s *GormBookStore) FirstByID(id uint) (*models.Book, error) {
 }
 
 func (s *GormBookStore) UpdateFields(id uint, title, author string) (*models.Book, error) {
-	book, err := s.FirstByID(id)
-	if err != nil {
+	result := s.db.Model(&models.Book{}).Where("id = ?", id).Updates(models.Book{Title: title, Author: author})
+	if result.Error != nil {
+		return nil, result.Error
+	}
+	if result.RowsAffected == 0 {
+		return nil, gorm.ErrRecordNotFound
+	}
+	var book models.Book
+	if err := s.db.First(&book, id).Error; err != nil {
 		return nil, err
 	}
-	if err := s.db.Model(book).Updates(models.Book{Title: title, Author: author}).Error; err != nil {
-		return nil, err
-	}
-	book.Title = title
-	book.Author = author
-	return book, nil
+	return &book, nil
 }
 
-// PatchFields updates only non-nil pointer fields (partial update).
 func (s *GormBookStore) PatchFields(id uint, title, author *string) (*models.Book, error) {
-	book, err := s.FirstByID(id)
-	if err != nil {
-		return nil, err
+	if title == nil && author == nil {
+		var book models.Book
+		if err := s.db.First(&book, id).Error; err != nil {
+			return nil, err
+		}
+		return &book, nil
 	}
 	updates := map[string]interface{}{}
 	if title != nil {
@@ -62,27 +66,29 @@ func (s *GormBookStore) PatchFields(id uint, title, author *string) (*models.Boo
 	if author != nil {
 		updates["author"] = *author
 	}
-	if len(updates) == 0 {
-		return book, nil
+	result := s.db.Model(&models.Book{}).Where("id = ?", id).Updates(updates)
+	if result.Error != nil {
+		return nil, result.Error
 	}
-	if err := s.db.Model(book).Updates(updates).Error; err != nil {
+	if result.RowsAffected == 0 {
+		return nil, gorm.ErrRecordNotFound
+	}
+	var book models.Book
+	if err := s.db.First(&book, id).Error; err != nil {
 		return nil, err
 	}
-	if title != nil {
-		book.Title = *title
-	}
-	if author != nil {
-		book.Author = *author
-	}
-	return book, nil
+	return &book, nil
 }
 
 func (s *GormBookStore) DeleteByID(id uint) error {
-	book, err := s.FirstByID(id)
-	if err != nil {
-		return err
+	result := s.db.Delete(&models.Book{}, id)
+	if result.Error != nil {
+		return result.Error
 	}
-	return s.db.Delete(book).Error
+	if result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
 }
 
 // IsBookNotFound reports whether err is a missing-book lookup from GORM.

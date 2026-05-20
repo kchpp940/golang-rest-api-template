@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"strings"
 	"time"
 
 	"golang-rest-api-template/pkg/cache"
@@ -14,31 +16,27 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
-// BooksListCacheGenKey is the Redis key for the books list cache generation counter.
 const BooksListCacheGenKey = "v1:books:list_cache_gen"
 
-// Sentinel errors for ListBooks singleflight and callers (e.g. HTTP handlers).
 var (
 	ErrListBooksDB        = errors.New("service: list books database")
 	ErrListBooksMarshal   = errors.New("service: list books marshal")
 	ErrListBooksRedis     = errors.New("service: list books redis set")
 	ErrListBooksUnmarshal = errors.New("service: list books cache unmarshal")
 	ErrBookForbidden      = errors.New("service: book forbidden")
+	ErrBookNotFound       = errors.New("service: book not found")
 )
 
-// BooksListDataCacheKey is the Redis key for a cached books list page (tests and docs).
 func BooksListDataCacheKey(gen int64, offset, limit int) string {
 	return fmt.Sprintf("books_g%d_offset_%d_limit_%d", gen, offset, limit)
 }
 
-// BookService coordinates book reads/writes, list caching, and cache generation bumps.
 type BookService struct {
 	store  repository.BookPersistence
 	redis  cache.Cache
 	listSF singleflight.Group
 }
 
-// NewBookService constructs a BookService.
 func NewBookService(store repository.BookPersistence, redis cache.Cache) *BookService {
 	return &BookService{store: store, redis: redis}
 }
@@ -57,17 +55,76 @@ func (s *BookService) cacheGeneration(ctx context.Context) int64 {
 	return n
 }
 
-// bumpListCacheGeneration invalidates cached list pages by incrementing a global
-// generation counter (BooksListCacheGenKey). Cached keys embed the generation, so
-// readers miss without scanning or KEYS on Redis (#123).
-func (s *BookService) bumpListCacheGeneration(ctx context.Context) {
+func (s *BookService) bumpListCacheGeneration(ctx context.Context) error {
 	if s == nil || s.redis == nil {
-		return
+		return nil
 	}
-	_, _ = s.redis.Incr(ctx, BooksListCacheGenKey).Result()
+	_, err := s.redis.Incr(ctx, BooksListCacheGenKey).Result()
+	return err
 }
 
-// ListBooks returns books for offset/limit using Redis list cache and singleflight on miss.
+// handleCacheBumpFailure is the single degradation path for cache bump
+// failures after a successful database write. It emits a structured log
+// record carrying the request context, operation name, book id, and
+// the underlying error. The database write has already committed; this
+// failure is non-fatal and must not propagate to callers.
+func (s *BookService) handleCacheBumpFailure(ctx context.Context, operation string, bookID uint, err error) {
+	slog.WarnContext(ctx, "book write: cache bump failed",
+		"operation", operation,
+		"book_id", bookID,
+		"key", BooksListCacheGenKey,
+		"error", err,
+	)
+}
+
+func cleanField(s string) string {
+	return strings.TrimSpace(s)
+}
+
+func cleanOptionalField(s *string) *string {
+	if s == nil {
+		return nil
+	}
+	v := strings.TrimSpace(*s)
+	return &v
+}
+
+// executeWrite is the single entry point for all book write operations.
+// It runs validate (ownership/legality checks), then write (repository call),
+// then bumps the list cache generation on success. If the cache bump fails,
+// handleCacheBumpFailure records it (structured log) but the write result
+// is still returned successfully — callers never see cache-level degradation.
+func (s *BookService) executeWrite(ctx context.Context, operation string, bookID uint, validate func() error, write func() error) error {
+	if err := validate(); err != nil {
+		return err
+	}
+	if err := write(); err != nil {
+		return err
+	}
+	if err := s.bumpListCacheGeneration(ctx); err != nil {
+		s.handleCacheBumpFailure(ctx, operation, bookID, err)
+	}
+	return nil
+}
+
+// writeWithExistingBook loads the book by id, verifies actorID is the owner,
+// then delegates to executeWrite. Used by ReplaceBook, PatchBook, DeleteBook.
+func (s *BookService) writeWithExistingBook(ctx context.Context, operation string, actorID, id uint, write func() error) error {
+	return s.executeWrite(ctx, operation, id, func() error {
+		b, err := s.store.FirstByID(id)
+		if err != nil {
+			if repository.IsBookNotFound(err) {
+				return fmt.Errorf("%w: %v", ErrBookNotFound, err)
+			}
+			return err
+		}
+		if b.OwnerID != actorID {
+			return ErrBookForbidden
+		}
+		return nil
+	}, write)
+}
+
 func (s *BookService) ListBooks(ctx context.Context, offset, limit int) ([]models.Book, error) {
 	if s.redis == nil {
 		return s.store.List(offset, limit)
@@ -105,67 +162,53 @@ func (s *BookService) ListBooks(ctx context.Context, offset, limit int) ([]model
 	return out.([]models.Book), nil
 }
 
-// CreateBook persists a new book owned by ownerID and bumps the list cache generation.
 func (s *BookService) CreateBook(ctx context.Context, ownerID uint, title, author string) (*models.Book, error) {
-	book := &models.Book{OwnerID: ownerID, Title: title, Author: author}
-	if err := s.store.Create(book); err != nil {
-		return nil, err
-	}
-	s.bumpListCacheGeneration(ctx)
-	return book, nil
+	var book *models.Book
+	err := s.executeWrite(ctx, "create", 0, func() error {
+		if ownerID == 0 {
+			return ErrBookForbidden
+		}
+		return nil
+	}, func() error {
+		book = &models.Book{OwnerID: ownerID, Title: cleanField(title), Author: cleanField(author)}
+		return s.store.Create(book)
+	})
+	return book, err
 }
 
-// GetBook returns a book by id or gorm.ErrRecordNotFound-compatible error from the store.
 func (s *BookService) GetBook(_ context.Context, id uint) (*models.Book, error) {
-	return s.store.FirstByID(id)
+	b, err := s.store.FirstByID(id)
+	if err != nil {
+		if repository.IsBookNotFound(err) {
+			return nil, fmt.Errorf("%w: %v", ErrBookNotFound, err)
+		}
+		return nil, err
+	}
+	return b, nil
 }
 
-// ReplaceBook replaces title and author when actorID owns the book (PUT semantics).
 func (s *BookService) ReplaceBook(ctx context.Context, actorID, id uint, title, author string) (*models.Book, error) {
-	b, err := s.store.FirstByID(id)
-	if err != nil {
-		return nil, err
-	}
-	if b.OwnerID != actorID {
-		return nil, ErrBookForbidden
-	}
-	book, err := s.store.UpdateFields(id, title, author)
-	if err != nil {
-		return nil, err
-	}
-	s.bumpListCacheGeneration(ctx)
-	return book, nil
+	var book *models.Book
+	err := s.writeWithExistingBook(ctx, "replace", actorID, id, func() error {
+		var err error
+		book, err = s.store.UpdateFields(id, cleanField(title), cleanField(author))
+		return err
+	})
+	return book, err
 }
 
-// PatchBook applies a partial update for any non-nil title/author pointers (PATCH semantics).
 func (s *BookService) PatchBook(ctx context.Context, actorID, id uint, title, author *string) (*models.Book, error) {
-	b, err := s.store.FirstByID(id)
-	if err != nil {
-		return nil, err
-	}
-	if b.OwnerID != actorID {
-		return nil, ErrBookForbidden
-	}
-	book, err := s.store.PatchFields(id, title, author)
-	if err != nil {
-		return nil, err
-	}
-	s.bumpListCacheGeneration(ctx)
-	return book, nil
+	var book *models.Book
+	err := s.writeWithExistingBook(ctx, "patch", actorID, id, func() error {
+		var err error
+		book, err = s.store.PatchFields(id, cleanOptionalField(title), cleanOptionalField(author))
+		return err
+	})
+	return book, err
 }
 
-// DeleteBook removes a book when actorID owns it, then bumps list cache generation.
 func (s *BookService) DeleteBook(ctx context.Context, actorID, id uint) error {
-	b, err := s.store.FirstByID(id)
-	if err != nil {
-		return err
-	}
-	if b.OwnerID != actorID {
-		return ErrBookForbidden
-	}
-	if err := s.store.DeleteByID(id); err != nil {
-		return err
-	}
-	s.bumpListCacheGeneration(ctx)
-	return nil
+	return s.writeWithExistingBook(ctx, "delete", actorID, id, func() error {
+		return s.store.DeleteByID(id)
+	})
 }

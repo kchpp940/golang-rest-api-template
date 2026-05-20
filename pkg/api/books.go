@@ -198,7 +198,7 @@ func (h *bookHandler) FindBook(c *gin.Context) {
 	}
 	book, err := h.svc.GetBook(c.Request.Context(), id)
 	if err != nil {
-		if repository.IsBookNotFound(err) {
+		if errors.Is(err, service.ErrBookNotFound) {
 			httperr.Write(c, http.StatusNotFound, "book not found")
 			return
 		}
@@ -242,7 +242,7 @@ func (h *bookHandler) UpdateBook(c *gin.Context) {
 	}
 	book, err := h.svc.ReplaceBook(c.Request.Context(), actorID, id, input.Title, input.Author)
 	if err != nil {
-		if repository.IsBookNotFound(err) {
+		if errors.Is(err, service.ErrBookNotFound) {
 			httperr.Write(c, http.StatusNotFound, "book not found")
 			return
 		}
@@ -294,7 +294,7 @@ func (h *bookHandler) PatchBook(c *gin.Context) {
 	}
 	book, err := h.svc.PatchBook(c.Request.Context(), actorID, id, input.Title, input.Author)
 	if err != nil {
-		if repository.IsBookNotFound(err) {
+		if errors.Is(err, service.ErrBookNotFound) {
 			httperr.Write(c, http.StatusNotFound, "book not found")
 			return
 		}
@@ -333,7 +333,7 @@ func (h *bookHandler) DeleteBook(c *gin.Context) {
 		return
 	}
 	if err := h.svc.DeleteBook(c.Request.Context(), actorID, id); err != nil {
-		if repository.IsBookNotFound(err) {
+		if errors.Is(err, service.ErrBookNotFound) {
 			httperr.Write(c, http.StatusNotFound, "book not found")
 			return
 		}
