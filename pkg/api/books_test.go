@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"golang-rest-api-template/pkg/cache"
+	"golang-rest-api-template/pkg/contract"
 	"golang-rest-api-template/pkg/middleware"
 	"golang-rest-api-template/pkg/models"
 	"golang-rest-api-template/pkg/repository"
@@ -29,7 +30,6 @@ import (
 	"gorm.io/driver/sqlite"
 )
 
-// withBookActor injects the authenticated user id as JWTAuth would (for handler tests).
 func withBookActor(userID uint) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Set(middleware.ContextUserID, userID)
@@ -59,18 +59,14 @@ func TestHealthcheck(t *testing.T) {
 
 	h := NewBookHandler(mockStore, mockCache)
 
-	// Set up Gin
 	gin.SetMode(gin.TestMode)
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)
 
-	// Call the actual Healthcheck method
 	h.Healthcheck(c)
 
 	assert.Equal(t, http.StatusOK, recorder.Code)
-	var health struct {
-		Data string `json:"data"`
-	}
+	var health contract.SuccessResponse[string]
 	assert.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &health))
 	assert.Equal(t, "ok", health.Data)
 }
@@ -198,9 +194,7 @@ func TestFindBooksLimitCappedAtMax(t *testing.T) {
 	r.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusOK, w.Code)
-	var resp struct {
-		Data []models.Book `json:"data"`
-	}
+	var resp contract.SuccessResponse[[]contract.BookDTO]
 	assert.NoError(t, json.NewDecoder(w.Body).Decode(&resp))
 	assert.Len(t, resp.Data, findBooksMaxLimit)
 }
@@ -217,7 +211,7 @@ func TestCreateBookDatabaseError(t *testing.T) {
 	r := gin.Default()
 	r.POST("/books", withBookActor(1), h.CreateBook)
 
-	inputBook := models.CreateBook{Title: "New Book", Author: "New Author"}
+	inputBook := contract.CreateBookRequest{Title: "New Book", Author: "New Author"}
 	requestBody, err := json.Marshal(inputBook)
 	if err != nil {
 		t.Fatal(err)
@@ -267,7 +261,7 @@ func TestCreateBookRequiresAuthContext(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.Default()
 	r.POST("/books", h.CreateBook)
-	body, err := json.Marshal(models.CreateBook{Title: "x", Author: "y"})
+	body, err := json.Marshal(contract.CreateBookRequest{Title: "x", Author: "y"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +285,7 @@ func TestCreateBookCacheIncrError(t *testing.T) {
 	r := gin.Default()
 	r.POST("/books", withBookActor(1), h.CreateBook)
 
-	inputBook := models.CreateBook{Title: "New Book", Author: "New Author"}
+	inputBook := contract.CreateBookRequest{Title: "New Book", Author: "New Author"}
 	requestBody, _ := json.Marshal(inputBook)
 
 	mockStore.EXPECT().Create(gomock.Any()).Return(nil)
@@ -302,7 +296,6 @@ func TestCreateBookCacheIncrError(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	r.ServeHTTP(w, req)
 
-	// Should still succeed even if cache generation bump fails
 	assert.Equal(t, http.StatusCreated, w.Code)
 	assert.Contains(t, w.Body.String(), "New Book")
 }
@@ -318,7 +311,7 @@ func TestUpdateBookInvalidID(t *testing.T) {
 	r := gin.Default()
 	r.PUT("/book/:id", withBookActor(1), h.UpdateBook)
 
-	updateInput := models.ReplaceBook{Title: "New Title", Author: "New Author"}
+	updateInput := contract.ReplaceBookRequest{Title: "New Title", Author: "New Author"}
 	requestBody, _ := json.Marshal(updateInput)
 
 	w := httptest.NewRecorder()
@@ -341,7 +334,7 @@ func TestUpdateBookNotFound(t *testing.T) {
 	r := gin.Default()
 	r.PUT("/book/:id", withBookActor(1), h.UpdateBook)
 
-	updateInput := models.ReplaceBook{Title: "New Title", Author: "New Author"}
+	updateInput := contract.ReplaceBookRequest{Title: "New Title", Author: "New Author"}
 	requestBody, _ := json.Marshal(updateInput)
 
 	mockStore.EXPECT().FirstByID(uint(1)).Return(nil, gorm.ErrRecordNotFound)
@@ -370,7 +363,7 @@ func TestUpdateBookForbiddenWrongOwner(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.Default()
 	r.PUT("/book/:id", withBookActor(2), h.UpdateBook)
-	body, err := json.Marshal(models.ReplaceBook{Title: "n", Author: "n"})
+	body, err := json.Marshal(contract.ReplaceBookRequest{Title: "n", Author: "n"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -432,7 +425,6 @@ func TestPutBookRequiresTitleAndAuthor(t *testing.T) {
 }
 
 func TestPatchBookTitleOnly(t *testing.T) {
-	// Isolated DB: shared in-memory SQLite is reused across tests and races under parallel pkg/api runs.
 	dbPath := filepath.Join(t.TempDir(), "patch_book_title.sqlite")
 	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
 	if err != nil {
@@ -453,9 +445,7 @@ func TestPatchBookTitleOnly(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	r.ServeHTTP(w, req)
 	assert.Equal(t, http.StatusOK, w.Code)
-	var resp struct {
-		Data models.Book `json:"data"`
-	}
+	var resp contract.SuccessResponse[contract.BookDTO]
 	assert.NoError(t, json.NewDecoder(w.Body).Decode(&resp))
 	assert.Equal(t, "new-title", resp.Data.Title)
 	assert.Equal(t, "same", resp.Data.Author)
@@ -532,7 +522,7 @@ func TestUpdateBookDatabaseErrorOnUpdates(t *testing.T) {
 	r := gin.Default()
 	r.PUT("/book/:id", withBookActor(1), h.UpdateBook)
 
-	updateInput := models.ReplaceBook{Title: "New Title", Author: "New Author"}
+	updateInput := contract.ReplaceBookRequest{Title: "New Title", Author: "New Author"}
 	requestBody, err := json.Marshal(updateInput)
 	if err != nil {
 		t.Fatal(err)
@@ -571,7 +561,7 @@ func TestUpdateBookBumpsListCacheGen(t *testing.T) {
 	r := gin.Default()
 	r.PUT("/book/:id", withBookActor(1), h.UpdateBook)
 
-	body, err := json.Marshal(models.ReplaceBook{Title: "n", Author: "n"})
+	body, err := json.Marshal(contract.ReplaceBookRequest{Title: "n", Author: "n"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -698,13 +688,11 @@ func TestCreateBook(t *testing.T) {
 
 	h := NewBookHandler(mockStore, mockCache)
 
-	// Set up Gin
 	gin.SetMode(gin.TestMode)
 	r := gin.Default()
 	r.POST("/books", withBookActor(1), h.CreateBook)
 
-	// Example data for the test
-	inputBook := models.CreateBook{Title: "New Book", Author: "New Author"}
+	inputBook := contract.CreateBookRequest{Title: "New Book", Author: "New Author"}
 	requestBody, err := json.Marshal(inputBook)
 	if err != nil {
 		t.Fatalf("Failed to marshal input book data: %v", err)
@@ -721,10 +709,8 @@ func TestCreateBook(t *testing.T) {
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	// Serve the HTTP request
 	r.ServeHTTP(w, req)
 
-	// Assertions to check the response
 	assert.Equal(t, http.StatusCreated, w.Code, "Expected HTTP status code 201")
 	assert.Contains(t, w.Body.String(), "New Book", "Response body should contain the book title")
 }
@@ -736,12 +722,10 @@ func TestFindBook(t *testing.T) {
 	mockStore := repository.NewMockBookPersistence(ctrl)
 	h := NewBookHandler(mockStore, nil)
 
-	// Set up Gin
 	gin.SetMode(gin.TestMode)
 	r := gin.Default()
 	r.GET("/book/:id", h.FindBook)
 
-	// Prepare test data
 	expectedBook := models.Book{
 		ID:     1,
 		Title:  "Effective Go",
@@ -750,17 +734,13 @@ func TestFindBook(t *testing.T) {
 
 	mockStore.EXPECT().FirstByID(uint(1)).Return(&expectedBook, nil).Times(1)
 
-	// Perform the request
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/book/1", nil)
 	r.ServeHTTP(w, req)
 
-	// Assert response
 	assert.Equal(t, http.StatusOK, w.Code)
 
-	var response struct {
-		Data models.Book `json:"data"`
-	}
+	var response contract.SuccessResponse[contract.BookDTO]
 
 	err := json.NewDecoder(w.Body).Decode(&response)
 	assert.NoError(t, err)
@@ -811,11 +791,9 @@ func TestDeleteBook(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	// Create mock for the database
 	mockStore := repository.NewMockBookPersistence(ctrl)
 	h := NewBookHandler(mockStore, nil)
 
-	// Set up Gin for testing
 	gin.SetMode(gin.TestMode)
 	r := gin.Default()
 	r.DELETE("/book/:id", withBookActor(1), h.DeleteBook)

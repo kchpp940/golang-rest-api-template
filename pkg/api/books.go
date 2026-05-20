@@ -7,10 +7,10 @@ import (
 	"strings"
 
 	"golang-rest-api-template/pkg/cache"
+	"golang-rest-api-template/pkg/contract"
 	"golang-rest-api-template/pkg/httperr"
 	"golang-rest-api-template/pkg/httpresp"
 	"golang-rest-api-template/pkg/middleware"
-	"golang-rest-api-template/pkg/models"
 	"golang-rest-api-template/pkg/repository"
 	"golang-rest-api-template/pkg/service"
 
@@ -22,8 +22,6 @@ const (
 	findBooksMaxLimit = 100
 )
 
-// BookHandler defines Gin handlers for book routes (HTTP layer only; persistence
-// lives in pkg/repository).
 type BookHandler interface {
 	Healthcheck(c *gin.Context)
 	FindBooks(c *gin.Context)
@@ -38,7 +36,6 @@ type bookHandler struct {
 	svc *service.BookService
 }
 
-// NewBookHandler wires persistence and cache into book HTTP handlers.
 func NewBookHandler(store repository.BookPersistence, redisClient cache.Cache) *bookHandler {
 	return &bookHandler{svc: service.NewBookService(store, redisClient)}
 }
@@ -84,7 +81,6 @@ func parseOffsetLimit(c *gin.Context) (offset, limit int, ok bool) {
 	return o, l, true
 }
 
-// contextUserID returns the authenticated users.id set by middleware.JWTAuth.
 func contextUserID(c *gin.Context) (uint, bool) {
 	if c == nil {
 		return 0, false
@@ -106,7 +102,7 @@ func contextUserID(c *gin.Context) (uint, bool) {
 // @Tags example
 // @Accept json
 // @Produce json
-// @Success 200 {object} models.HealthOKBody "Health payload in standard envelope"
+// @Success 200 {object} contract.HealthOK "Health payload in standard envelope"
 // @Router / [get]
 func (h *bookHandler) Healthcheck(c *gin.Context) {
 	httpresp.OK(c, "ok")
@@ -120,9 +116,9 @@ func (h *bookHandler) Healthcheck(c *gin.Context) {
 // @Produce json
 // @Param offset query int false "Offset for pagination (must be >= 0)" default(0)
 // @Param limit query int false "Limit for pagination (minimum 1, capped at 100)" default(10)
-// @Success 200 {array} models.Book "Successfully retrieved list of books"
-// @Failure 400 {string} string "Bad Request"
-// @Failure 500 {string} string "Internal Server Error"
+// @Success 200 {array} contract.BookDTO "Successfully retrieved list of books"
+// @Failure 400 {object} contract.ErrorResponse "Bad Request"
+// @Failure 500 {object} contract.ErrorResponse "Internal Server Error"
 // @Router /books [get]
 func (h *bookHandler) FindBooks(c *gin.Context) {
 	offset, limit, ok := parseOffsetLimit(c)
@@ -145,7 +141,7 @@ func (h *bookHandler) FindBooks(c *gin.Context) {
 		}
 		return
 	}
-	httpresp.OK(c, books)
+	httpresp.OK(c, contract.BooksToDTOs(books))
 }
 
 // CreateBook godoc
@@ -156,11 +152,11 @@ func (h *bookHandler) FindBooks(c *gin.Context) {
 // @Security JwtAuth
 // @Accept  json
 // @Produce  json
-// @Param   input     body   models.CreateBook   true   "Create book object"
-// @Success 201 {object} models.Book "Successfully created book"
-// @Failure 400 {string} string "Bad Request"
-// @Failure 401 {string} string "Unauthorized"
-// @Failure 500 {string} string "Internal Server Error"
+// @Param   input     body   contract.CreateBookRequest   true   "Create book object"
+// @Success 201 {object} contract.BookDTO "Successfully created book"
+// @Failure 400 {object} contract.ErrorResponse "Bad Request"
+// @Failure 401 {object} contract.ErrorResponse "Unauthorized"
+// @Failure 500 {object} contract.ErrorResponse "Internal Server Error"
 // @Router /books [post]
 func (h *bookHandler) CreateBook(c *gin.Context) {
 	ownerID, ok := contextUserID(c)
@@ -168,7 +164,7 @@ func (h *bookHandler) CreateBook(c *gin.Context) {
 		httperr.Write(c, http.StatusUnauthorized, "Unauthorized")
 		return
 	}
-	var input models.CreateBook
+	var input contract.CreateBookRequest
 	if err := c.ShouldBindJSON(&input); err != nil {
 		httperr.Write(c, http.StatusBadRequest, err.Error())
 		return
@@ -178,7 +174,7 @@ func (h *bookHandler) CreateBook(c *gin.Context) {
 		httperr.Write(c, http.StatusInternalServerError, "Failed to create book")
 		return
 	}
-	httpresp.Created(c, book)
+	httpresp.Created(c, contract.BookToDTO(book))
 }
 
 // FindBook godoc
@@ -188,8 +184,8 @@ func (h *bookHandler) CreateBook(c *gin.Context) {
 // @Security ApiKeyAuth
 // @Produce json
 // @Param id path string true "Book ID"
-// @Success 200 {object} models.Book "Successfully retrieved book"
-// @Failure 404 {string} string "Book not found"
+// @Success 200 {object} contract.BookDTO "Successfully retrieved book"
+// @Failure 404 {object} contract.ErrorResponse "Book not found"
 // @Router /books/{id} [get]
 func (h *bookHandler) FindBook(c *gin.Context) {
 	id, ok := parseIDParam(c)
@@ -198,14 +194,14 @@ func (h *bookHandler) FindBook(c *gin.Context) {
 	}
 	book, err := h.svc.GetBook(c.Request.Context(), id)
 	if err != nil {
-		if errors.Is(err, service.ErrBookNotFound) {
+		if repository.IsBookNotFound(err) {
 			httperr.Write(c, http.StatusNotFound, "book not found")
 			return
 		}
 		httperr.Write(c, http.StatusInternalServerError, "Failed to load book")
 		return
 	}
-	httpresp.OK(c, book)
+	httpresp.OK(c, contract.BookToDTO(book))
 }
 
 // UpdateBook godoc
@@ -217,13 +213,13 @@ func (h *bookHandler) FindBook(c *gin.Context) {
 // @Accept  json
 // @Produce  json
 // @Param id path string true "Book ID"
-// @Param input body models.ReplaceBook true "Full book fields"
-// @Success 200 {object} models.Book "Successfully updated book"
-// @Failure 400 {string} string "Bad Request"
-// @Failure 401 {string} string "Unauthorized"
-// @Failure 403 {string} string "Forbidden"
-// @Failure 404 {string} string "book not found"
-// @Failure 500 {string} string "Internal Server Error"
+// @Param input body contract.ReplaceBookRequest true "Full book fields"
+// @Success 200 {object} contract.BookDTO "Successfully updated book"
+// @Failure 400 {object} contract.ErrorResponse "Bad Request"
+// @Failure 401 {object} contract.ErrorResponse "Unauthorized"
+// @Failure 403 {object} contract.ErrorResponse "Forbidden"
+// @Failure 404 {object} contract.ErrorResponse "book not found"
+// @Failure 500 {object} contract.ErrorResponse "Internal Server Error"
 // @Router /books/{id} [put]
 func (h *bookHandler) UpdateBook(c *gin.Context) {
 	actorID, ok := contextUserID(c)
@@ -231,7 +227,7 @@ func (h *bookHandler) UpdateBook(c *gin.Context) {
 		httperr.Write(c, http.StatusUnauthorized, "Unauthorized")
 		return
 	}
-	var input models.ReplaceBook
+	var input contract.ReplaceBookRequest
 	id, ok := parseIDParam(c)
 	if !ok {
 		return
@@ -242,7 +238,7 @@ func (h *bookHandler) UpdateBook(c *gin.Context) {
 	}
 	book, err := h.svc.ReplaceBook(c.Request.Context(), actorID, id, input.Title, input.Author)
 	if err != nil {
-		if errors.Is(err, service.ErrBookNotFound) {
+		if repository.IsBookNotFound(err) {
 			httperr.Write(c, http.StatusNotFound, "book not found")
 			return
 		}
@@ -253,7 +249,7 @@ func (h *bookHandler) UpdateBook(c *gin.Context) {
 		httperr.Write(c, http.StatusInternalServerError, "Failed to update book")
 		return
 	}
-	httpresp.OK(c, book)
+	httpresp.OK(c, contract.BookToDTO(book))
 }
 
 // PatchBook godoc
@@ -265,13 +261,13 @@ func (h *bookHandler) UpdateBook(c *gin.Context) {
 // @Accept  json
 // @Produce  json
 // @Param id path string true "Book ID"
-// @Param input body models.PatchBook true "Fields to change"
-// @Success 200 {object} models.Book "Successfully updated book"
-// @Failure 400 {string} string "Bad Request"
-// @Failure 401 {string} string "Unauthorized"
-// @Failure 403 {string} string "Forbidden"
-// @Failure 404 {string} string "book not found"
-// @Failure 500 {string} string "Internal Server Error"
+// @Param input body contract.PatchBookRequest true "Fields to change"
+// @Success 200 {object} contract.BookDTO "Successfully updated book"
+// @Failure 400 {object} contract.ErrorResponse "Bad Request"
+// @Failure 401 {object} contract.ErrorResponse "Unauthorized"
+// @Failure 403 {object} contract.ErrorResponse "Forbidden"
+// @Failure 404 {object} contract.ErrorResponse "book not found"
+// @Failure 500 {object} contract.ErrorResponse "Internal Server Error"
 // @Router /books/{id} [patch]
 func (h *bookHandler) PatchBook(c *gin.Context) {
 	actorID, ok := contextUserID(c)
@@ -283,7 +279,7 @@ func (h *bookHandler) PatchBook(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var input models.PatchBook
+	var input contract.PatchBookRequest
 	if err := c.ShouldBindJSON(&input); err != nil {
 		httperr.Write(c, http.StatusBadRequest, err.Error())
 		return
@@ -294,7 +290,7 @@ func (h *bookHandler) PatchBook(c *gin.Context) {
 	}
 	book, err := h.svc.PatchBook(c.Request.Context(), actorID, id, input.Title, input.Author)
 	if err != nil {
-		if errors.Is(err, service.ErrBookNotFound) {
+		if repository.IsBookNotFound(err) {
 			httperr.Write(c, http.StatusNotFound, "book not found")
 			return
 		}
@@ -305,7 +301,7 @@ func (h *bookHandler) PatchBook(c *gin.Context) {
 		httperr.Write(c, http.StatusInternalServerError, "Failed to update book")
 		return
 	}
-	httpresp.OK(c, book)
+	httpresp.OK(c, contract.BookToDTO(book))
 }
 
 // DeleteBook godoc
@@ -317,10 +313,10 @@ func (h *bookHandler) PatchBook(c *gin.Context) {
 // @Produce json
 // @Param id path string true "Book ID"
 // @Success 204 "Successfully deleted book"
-// @Failure 401 {string} string "Unauthorized"
-// @Failure 403 {string} string "Forbidden"
-// @Failure 404 {string} string "book not found"
-// @Failure 500 {string} string "Internal Server Error"
+// @Failure 401 {object} contract.ErrorResponse "Unauthorized"
+// @Failure 403 {object} contract.ErrorResponse "Forbidden"
+// @Failure 404 {object} contract.ErrorResponse "book not found"
+// @Failure 500 {object} contract.ErrorResponse "Internal Server Error"
 // @Router /books/{id} [delete]
 func (h *bookHandler) DeleteBook(c *gin.Context) {
 	actorID, ok := contextUserID(c)
@@ -333,7 +329,7 @@ func (h *bookHandler) DeleteBook(c *gin.Context) {
 		return
 	}
 	if err := h.svc.DeleteBook(c.Request.Context(), actorID, id); err != nil {
-		if errors.Is(err, service.ErrBookNotFound) {
+		if repository.IsBookNotFound(err) {
 			httperr.Write(c, http.StatusNotFound, "book not found")
 			return
 		}

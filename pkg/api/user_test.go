@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"golang-rest-api-template/pkg/auth"
+	"golang-rest-api-template/pkg/contract"
 	"golang-rest-api-template/pkg/models"
 	"golang-rest-api-template/pkg/repository"
 	"net/http"
@@ -31,7 +32,6 @@ func TestNewUserHandler(t *testing.T) {
 }
 
 func TestLoginHandlerSuccess(t *testing.T) {
-	// Set up real in-memory DB
 	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +50,7 @@ func TestLoginHandlerSuccess(t *testing.T) {
 	user := models.User{Username: "testuser", Password: hashedPassword}
 	db.Create(&user)
 
-	loginUser := models.LoginUser{Username: "testuser", Password: "password"}
+	loginUser := contract.LoginRequest{Username: "testuser", Password: "password"}
 	requestBody, _ := json.Marshal(loginUser)
 
 	w := httptest.NewRecorder()
@@ -59,11 +59,7 @@ func TestLoginHandlerSuccess(t *testing.T) {
 	r.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusOK, w.Code)
-	var loginBody struct {
-		Data struct {
-			Token string `json:"token"`
-		} `json:"data"`
-	}
+	var loginBody contract.SuccessResponse[contract.LoginToken]
 	assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &loginBody))
 	assert.NotEmpty(t, loginBody.Data.Token)
 }
@@ -99,7 +95,6 @@ func TestLoginHandlerBindValidationLoginUser(t *testing.T) {
 	r := gin.Default()
 	r.POST("/login", h.LoginHandler)
 
-	// Missing password — binding is on models.LoginUser, not models.User
 	body, _ := json.Marshal(map[string]string{"username": "onlyuser"})
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequest("POST", "/login", bytes.NewBuffer(body))
@@ -111,7 +106,6 @@ func TestLoginHandlerBindValidationLoginUser(t *testing.T) {
 }
 
 func TestLoginHandlerUserNotFound(t *testing.T) {
-	// Set up real in-memory DB
 	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
@@ -126,7 +120,7 @@ func TestLoginHandlerUserNotFound(t *testing.T) {
 	r := gin.Default()
 	r.POST("/login", h.LoginHandler)
 
-	loginUser := models.LoginUser{Username: "nonexistent", Password: "password"}
+	loginUser := contract.LoginRequest{Username: "nonexistent", Password: "password"}
 	requestBody, _ := json.Marshal(loginUser)
 
 	w := httptest.NewRecorder()
@@ -139,7 +133,6 @@ func TestLoginHandlerUserNotFound(t *testing.T) {
 }
 
 func TestLoginHandlerWrongPassword(t *testing.T) {
-	// Set up real in-memory DB
 	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
@@ -158,7 +151,7 @@ func TestLoginHandlerWrongPassword(t *testing.T) {
 	user := models.User{Username: "testuser", Password: hashedPassword}
 	db.Create(&user)
 
-	loginUser := models.LoginUser{Username: "testuser", Password: "wrongpassword"}
+	loginUser := contract.LoginRequest{Username: "testuser", Password: "wrongpassword"}
 	requestBody, _ := json.Marshal(loginUser)
 
 	w := httptest.NewRecorder()
@@ -201,7 +194,7 @@ func TestRegisterHandlerDBError(t *testing.T) {
 	r := gin.Default()
 	r.POST("/register", h.RegisterHandler)
 
-	loginUser := models.LoginUser{Username: "newuser", Password: "password"}
+	loginUser := contract.LoginRequest{Username: "newuser", Password: "password"}
 	requestBody, _ := json.Marshal(loginUser)
 
 	mockUsers.EXPECT().Create(gomock.Any()).Return(gorm.ErrInvalidDB)
@@ -232,7 +225,7 @@ func TestRegisterHandlerDuplicateUsername(t *testing.T) {
 	r := gin.Default()
 	r.POST("/register", h.RegisterHandler)
 
-	login := models.LoginUser{Username: "alice", Password: "hunter2!aa"}
+	login := contract.LoginRequest{Username: "alice", Password: "hunter2!aa"}
 	payload, err := json.Marshal(login)
 	if err != nil {
 		t.Fatal(err)

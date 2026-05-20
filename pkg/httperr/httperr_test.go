@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"golang-rest-api-template/pkg/contract"
+
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 )
@@ -16,7 +18,7 @@ func TestWrite(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	Write(c, http.StatusTeapot, "short and stout")
 	assert.Equal(t, http.StatusTeapot, w.Code)
-	var body ErrorBody
+	var body contract.ErrorResponse
 	assert.NoError(t, json.NewDecoder(w.Body).Decode(&body))
 	assert.Equal(t, "short and stout", body.Error)
 }
@@ -28,7 +30,7 @@ func TestAbort(t *testing.T) {
 	Abort(c, http.StatusForbidden, "nope")
 	assert.Equal(t, http.StatusForbidden, w.Code)
 	assert.True(t, c.IsAborted())
-	var body ErrorBody
+	var body contract.ErrorResponse
 	assert.NoError(t, json.NewDecoder(w.Body).Decode(&body))
 	assert.Equal(t, "nope", body.Error)
 }

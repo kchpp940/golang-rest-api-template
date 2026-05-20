@@ -15,7 +15,6 @@ import (
 	"github.com/go-redis/redis/v8"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
-	"gorm.io/gorm"
 )
 
 type fakeBookStore struct {
@@ -262,7 +261,8 @@ func TestCreateBookBumpsGenerationWhenRedis(t *testing.T) {
 	assert.NoError(t, err)
 	assert.NotNil(t, book)
 	assert.Equal(t, uint(42), book.ID)
-	assert.Equal(t, uint(1), book.OwnerID)
+	assert.Equal(t, "t", book.Title)
+	assert.Equal(t, "a", book.Author)
 }
 
 func TestCreateBookNoIncrWhenNilRedis(t *testing.T) {
@@ -296,7 +296,7 @@ func TestReplaceBookBumpsGeneration(t *testing.T) {
 	mockRedis := cache.NewMockCache(ctrl)
 	mockRedis.EXPECT().Incr(gomock.Any(), BooksListCacheGenKey).Return(redis.NewIntResult(2, nil)).Times(1)
 
-	updated := &models.Book{ID: 1, OwnerID: 5, Title: "n", Author: "m"}
+	want := &models.Book{ID: 1, OwnerID: 5, Title: "n", Author: "m"}
 	store := &fakeBookStore{
 		firstFn: func(id uint) (*models.Book, error) {
 			return &models.Book{ID: 1, OwnerID: 5, Title: "o", Author: "o"}, nil
@@ -305,13 +305,13 @@ func TestReplaceBookBumpsGeneration(t *testing.T) {
 			assert.Equal(t, uint(1), id)
 			assert.Equal(t, "n", title)
 			assert.Equal(t, "m", author)
-			return updated, nil
+			return want, nil
 		},
 	}
 	svc := NewBookService(store, mockRedis)
 	got, err := svc.ReplaceBook(context.Background(), 5, 1, "n", "m")
 	assert.NoError(t, err)
-	assert.Equal(t, updated, got)
+	assert.Equal(t, want, got)
 }
 
 func TestPatchBookBumpsGenerationTitleOnly(t *testing.T) {
@@ -321,7 +321,7 @@ func TestPatchBookBumpsGenerationTitleOnly(t *testing.T) {
 	mockRedis.EXPECT().Incr(gomock.Any(), BooksListCacheGenKey).Return(redis.NewIntResult(3, nil)).Times(1)
 
 	newTitle := "patched"
-	out := &models.Book{ID: 2, OwnerID: 7, Title: newTitle, Author: "kept"}
+	want := &models.Book{ID: 2, OwnerID: 7, Title: newTitle, Author: "kept"}
 	store := &fakeBookStore{
 		firstFn: func(id uint) (*models.Book, error) {
 			return &models.Book{ID: 2, OwnerID: 7, Title: "old", Author: "kept"}, nil
@@ -331,13 +331,13 @@ func TestPatchBookBumpsGenerationTitleOnly(t *testing.T) {
 			assert.NotNil(t, title)
 			assert.Nil(t, author)
 			assert.Equal(t, newTitle, *title)
-			return out, nil
+			return want, nil
 		},
 	}
 	svc := NewBookService(store, mockRedis)
 	got, err := svc.PatchBook(context.Background(), 7, 2, &newTitle, nil)
 	assert.NoError(t, err)
-	assert.Equal(t, out, got)
+	assert.Equal(t, want, got)
 }
 
 func TestDeleteBookBumpsGeneration(t *testing.T) {
@@ -390,110 +390,4 @@ func TestDeleteBookWrongOwner(t *testing.T) {
 	}
 	svc := NewBookService(store, nil)
 	assert.ErrorIs(t, svc.DeleteBook(context.Background(), 9, 1), ErrBookForbidden)
-}
-
-func TestGetBookNotFound(t *testing.T) {
-	store := &fakeBookStore{
-		firstFn: func(id uint) (*models.Book, error) {
-			return nil, gorm.ErrRecordNotFound
-		},
-	}
-	svc := NewBookService(store, nil)
-	_, err := svc.GetBook(context.Background(), 42)
-	assert.ErrorIs(t, err, ErrBookNotFound)
-}
-
-func TestReplaceBookNotFound(t *testing.T) {
-	store := &fakeBookStore{
-		firstFn: func(id uint) (*models.Book, error) {
-			return nil, gorm.ErrRecordNotFound
-		},
-	}
-	svc := NewBookService(store, nil)
-	_, err := svc.ReplaceBook(context.Background(), 1, 99, "t", "a")
-	assert.ErrorIs(t, err, ErrBookNotFound)
-}
-
-func TestPatchBookNotFound(t *testing.T) {
-	x := "t"
-	store := &fakeBookStore{
-		firstFn: func(id uint) (*models.Book, error) {
-			return nil, gorm.ErrRecordNotFound
-		},
-	}
-	svc := NewBookService(store, nil)
-	_, err := svc.PatchBook(context.Background(), 1, 99, &x, nil)
-	assert.ErrorIs(t, err, ErrBookNotFound)
-}
-
-func TestDeleteBookNotFound(t *testing.T) {
-	store := &fakeBookStore{
-		firstFn: func(id uint) (*models.Book, error) {
-			return nil, gorm.ErrRecordNotFound
-		},
-	}
-	svc := NewBookService(store, nil)
-	err := svc.DeleteBook(context.Background(), 1, 99)
-	assert.ErrorIs(t, err, ErrBookNotFound)
-}
-
-func TestCreateBookTrimsWhitespace(t *testing.T) {
-	store := &fakeBookStore{
-		createFn: func(book *models.Book) error {
-			book.ID = 1
-			return nil
-		},
-	}
-	svc := NewBookService(store, nil)
-	book, err := svc.CreateBook(context.Background(), 1, "  title  ", "  author  ")
-	assert.NoError(t, err)
-	assert.Equal(t, "title", book.Title)
-	assert.Equal(t, "author", book.Author)
-}
-
-func TestReplaceBookTrimsWhitespace(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-	mockRedis := cache.NewMockCache(ctrl)
-	mockRedis.EXPECT().Incr(gomock.Any(), BooksListCacheGenKey).Return(redis.NewIntResult(1, nil)).Times(1)
-
-	updated := &models.Book{ID: 1, OwnerID: 5, Title: "trimmed", Author: "trimmed"}
-	store := &fakeBookStore{
-		firstFn: func(id uint) (*models.Book, error) {
-			return &models.Book{ID: 1, OwnerID: 5}, nil
-		},
-		updateFn: func(id uint, title, author string) (*models.Book, error) {
-			assert.Equal(t, "trimmed", title)
-			assert.Equal(t, "trimmed", author)
-			return updated, nil
-		},
-	}
-	svc := NewBookService(store, mockRedis)
-	got, err := svc.ReplaceBook(context.Background(), 5, 1, "  trimmed  ", "  trimmed  ")
-	assert.NoError(t, err)
-	assert.Equal(t, updated, got)
-}
-
-func TestPatchBookTrimsWhitespace(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-	mockRedis := cache.NewMockCache(ctrl)
-	mockRedis.EXPECT().Incr(gomock.Any(), BooksListCacheGenKey).Return(redis.NewIntResult(1, nil)).Times(1)
-
-	newTitle := "  patched  "
-	out := &models.Book{ID: 2, OwnerID: 7, Title: "patched", Author: "kept"}
-	store := &fakeBookStore{
-		firstFn: func(id uint) (*models.Book, error) {
-			return &models.Book{ID: 2, OwnerID: 7, Title: "old", Author: "kept"}, nil
-		},
-		patchFn: func(id uint, title, author *string) (*models.Book, error) {
-			assert.Equal(t, "patched", *title)
-			assert.Nil(t, author)
-			return out, nil
-		},
-	}
-	svc := NewBookService(store, mockRedis)
-	got, err := svc.PatchBook(context.Background(), 7, 2, &newTitle, nil)
-	assert.NoError(t, err)
-	assert.Equal(t, out, got)
 }

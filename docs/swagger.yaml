@@ -1,21 +1,15 @@
 basePath: /api/v1
 definitions:
-  golang-rest-api-template_pkg_models.Book:
+  contract.BookDTO:
     properties:
       author:
         type: string
-      created_at:
-        type: string
       id:
-        type: integer
-      owner_id:
         type: integer
       title:
         type: string
-      updated_at:
-        type: string
     type: object
-  golang-rest-api-template_pkg_models.CreateBook:
+  contract.CreateBookRequest:
     properties:
       author:
         type: string
@@ -25,22 +19,17 @@ definitions:
     - author
     - title
     type: object
-  golang-rest-api-template_pkg_models.HealthOKBody:
+  contract.ErrorResponse:
+    properties:
+      error:
+        type: string
+    type: object
+  contract.HealthOK:
     properties:
       data:
         type: string
     type: object
-  golang-rest-api-template_pkg_models.LoginAPIResponse:
-    properties:
-      data:
-        $ref: '#/definitions/golang-rest-api-template_pkg_models.LoginTokenBody'
-    type: object
-  golang-rest-api-template_pkg_models.LoginTokenBody:
-    properties:
-      token:
-        type: string
-    type: object
-  golang-rest-api-template_pkg_models.LoginUser:
+  contract.LoginRequest:
     properties:
       password:
         type: string
@@ -50,24 +39,24 @@ definitions:
     - password
     - username
     type: object
-  golang-rest-api-template_pkg_models.PatchBook:
+  contract.LoginToken:
+    properties:
+      token:
+        type: string
+    type: object
+  contract.PatchBookRequest:
     properties:
       author:
         type: string
       title:
         type: string
     type: object
-  golang-rest-api-template_pkg_models.RegisterAPIResponse:
-    properties:
-      data:
-        $ref: '#/definitions/golang-rest-api-template_pkg_models.RegisterSuccessBody'
-    type: object
-  golang-rest-api-template_pkg_models.RegisterSuccessBody:
+  contract.RegisterSuccess:
     properties:
       message:
         type: string
     type: object
-  golang-rest-api-template_pkg_models.ReplaceBook:
+  contract.ReplaceBookRequest:
     properties:
       author:
         type: string
@@ -106,7 +95,7 @@ paths:
         "200":
           description: Health payload in standard envelope
           schema:
-            $ref: '#/definitions/golang-rest-api-template_pkg_models.HealthOKBody'
+            $ref: '#/definitions/contract.HealthOK'
       summary: ping example
       tags:
       - example
@@ -136,16 +125,16 @@ paths:
           description: Successfully retrieved list of books
           schema:
             items:
-              $ref: '#/definitions/golang-rest-api-template_pkg_models.Book'
+              $ref: '#/definitions/contract.BookDTO'
             type: array
         "400":
           description: Bad Request
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Get all books with pagination
@@ -154,34 +143,33 @@ paths:
     post:
       consumes:
       - application/json
-      description: Create a new book bound to the authenticated user. Requires X-API-Key
-        and a valid JWT bearer token. The book owner_id is set from the JWT subject.
+      description: Create a new book with the given input data
       parameters:
       - description: Create book object
         in: body
         name: input
         required: true
         schema:
-          $ref: '#/definitions/golang-rest-api-template_pkg_models.CreateBook'
+          $ref: '#/definitions/contract.CreateBookRequest'
       produces:
       - application/json
       responses:
         "201":
-          description: Successfully created book (owner_id matches JWT user)
+          description: Successfully created book
           schema:
-            $ref: '#/definitions/golang-rest-api-template_pkg_models.Book'
+            $ref: '#/definitions/contract.BookDTO'
         "400":
           description: Bad Request
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
         "401":
-          description: Unauthorized - missing or invalid JWT
+          description: Unauthorized
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
       security:
       - ApiKeyAuth: []
       - JwtAuth: []
@@ -190,8 +178,7 @@ paths:
       - books
   /books/{id}:
     delete:
-      description: Delete the book with the given ID. Requires X-API-Key and JWT.
-        Only the book creator (owner_id) can delete.
+      description: Delete the book with the given ID
       parameters:
       - description: Book ID
         in: path
@@ -204,21 +191,21 @@ paths:
         "204":
           description: Successfully deleted book
         "401":
-          description: Unauthorized - missing or invalid JWT
+          description: Unauthorized
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
         "403":
-          description: Forbidden - authenticated user is not the book owner
+          description: Forbidden
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
         "404":
           description: book not found
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
       security:
       - ApiKeyAuth: []
       - JwtAuth: []
@@ -239,11 +226,11 @@ paths:
         "200":
           description: Successfully retrieved book
           schema:
-            $ref: '#/definitions/golang-rest-api-template_pkg_models.Book'
+            $ref: '#/definitions/contract.BookDTO'
         "404":
           description: Book not found
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Find a book by ID
@@ -253,8 +240,7 @@ paths:
       consumes:
       - application/json
       description: Updates only fields present in the JSON body (at least one of title
-        or author). Requires X-API-Key and JWT. Only the book creator (owner_id) can
-        patch.
+        or author).
       parameters:
       - description: Book ID
         in: path
@@ -266,34 +252,34 @@ paths:
         name: input
         required: true
         schema:
-          $ref: '#/definitions/golang-rest-api-template_pkg_models.PatchBook'
+          $ref: '#/definitions/contract.PatchBookRequest'
       produces:
       - application/json
       responses:
         "200":
           description: Successfully updated book
           schema:
-            $ref: '#/definitions/golang-rest-api-template_pkg_models.Book'
+            $ref: '#/definitions/contract.BookDTO'
         "400":
           description: Bad Request
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
         "401":
-          description: Unauthorized - missing or invalid JWT
+          description: Unauthorized
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
         "403":
-          description: Forbidden - authenticated user is not the book owner
+          description: Forbidden
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
         "404":
           description: book not found
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
       security:
       - ApiKeyAuth: []
       - JwtAuth: []
@@ -303,8 +289,7 @@ paths:
     put:
       consumes:
       - application/json
-      description: Replaces both title and author. Requires X-API-Key and JWT. Only
-        the book creator (owner_id) can update. Use PATCH for partial updates.
+      description: Replaces both title and author. Use PATCH for partial updates.
       parameters:
       - description: Book ID
         in: path
@@ -316,34 +301,34 @@ paths:
         name: input
         required: true
         schema:
-          $ref: '#/definitions/golang-rest-api-template_pkg_models.ReplaceBook'
+          $ref: '#/definitions/contract.ReplaceBookRequest'
       produces:
       - application/json
       responses:
         "200":
           description: Successfully updated book
           schema:
-            $ref: '#/definitions/golang-rest-api-template_pkg_models.Book'
+            $ref: '#/definitions/contract.BookDTO'
         "400":
           description: Bad Request
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
         "401":
-          description: Unauthorized - missing or invalid JWT
+          description: Unauthorized
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
         "403":
-          description: Forbidden - authenticated user is not the book owner
+          description: Forbidden
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
         "404":
           description: book not found
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
       security:
       - ApiKeyAuth: []
       - JwtAuth: []
@@ -362,26 +347,26 @@ paths:
         name: user
         required: true
         schema:
-          $ref: '#/definitions/golang-rest-api-template_pkg_models.LoginUser'
+          $ref: '#/definitions/contract.LoginRequest'
       produces:
       - application/json
       responses:
         "200":
           description: JWT in standard envelope
           schema:
-            $ref: '#/definitions/golang-rest-api-template_pkg_models.LoginAPIResponse'
+            $ref: '#/definitions/contract.LoginToken'
         "400":
           description: Bad Request
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Authenticate a user
@@ -398,26 +383,26 @@ paths:
         name: user
         required: true
         schema:
-          $ref: '#/definitions/golang-rest-api-template_pkg_models.LoginUser'
+          $ref: '#/definitions/contract.LoginRequest'
       produces:
       - application/json
       responses:
         "201":
           description: Registration message in standard envelope
           schema:
-            $ref: '#/definitions/golang-rest-api-template_pkg_models.RegisterAPIResponse'
+            $ref: '#/definitions/contract.RegisterSuccess'
         "400":
           description: Bad Request
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
         "409":
           description: Conflict
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            type: string
+            $ref: '#/definitions/contract.ErrorResponse'
       security:
       - ApiKeyAuth: []
       summary: Register a new user
