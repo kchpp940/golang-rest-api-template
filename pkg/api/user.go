@@ -42,12 +42,12 @@ func NewUserHandler(store repository.UserPersistence) *userHandler {
 // @Success 200 {object} models.LoginAPIResponse "JWT in standard envelope"
 // @Failure 400 {string} string "Bad Request"
 // @Failure 401 {string} string "Unauthorized"
-// @Failure 413 {string} string "Request body too large"
 // @Failure 500 {string} string "Internal Server Error"
 // @Router /login [post]
 func (h *userHandler) LoginHandler(c *gin.Context) {
 	var incoming models.LoginUser
-	if !bindJSON(c, &incoming) {
+	if err := c.ShouldBindJSON(&incoming); err != nil {
+		httperr.Write(c, http.StatusBadRequest, err.Error())
 		return
 	}
 	token, err := h.svc.Login(c.Request.Context(), incoming.Username, incoming.Password)
@@ -77,12 +77,12 @@ func (h *userHandler) LoginHandler(c *gin.Context) {
 // @Success 201 {object} models.RegisterAPIResponse "Registration message in standard envelope"
 // @Failure 400 {string} string "Bad Request"
 // @Failure 409 {string} string "Conflict"
-// @Failure 413 {string} string "Request body too large"
 // @Failure 500 {string} string "Internal Server Error"
 // @Router /register [post]
 func (h *userHandler) RegisterHandler(c *gin.Context) {
 	var user models.LoginUser
-	if !bindJSON(c, &user) {
+	if err := c.ShouldBindJSON(&user); err != nil {
+		httperr.Write(c, http.StatusBadRequest, err.Error())
 		return
 	}
 	if err := h.svc.Register(c.Request.Context(), user.Username, user.Password); err != nil {

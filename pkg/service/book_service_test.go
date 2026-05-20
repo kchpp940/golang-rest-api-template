@@ -11,6 +11,7 @@ import (
 
 	"golang-rest-api-template/pkg/cache"
 	"golang-rest-api-template/pkg/models"
+	"golang-rest-api-template/pkg/repository"
 
 	"github.com/go-redis/redis/v8"
 	"github.com/stretchr/testify/assert"
@@ -18,7 +19,7 @@ import (
 )
 
 type fakeBookStore struct {
-	listFn   func(offset, limit int) ([]models.Book, error)
+	listFn   func(offset, limit int, filter repository.BookQueryFilter) ([]models.Book, error)
 	createFn func(book *models.Book) error
 	firstFn  func(id uint) (*models.Book, error)
 	updateFn func(id uint, title, author string) (*models.Book, error)
@@ -26,9 +27,9 @@ type fakeBookStore struct {
 	deleteFn func(id uint) error
 }
 
-func (f *fakeBookStore) List(offset, limit int) ([]models.Book, error) {
+func (f *fakeBookStore) List(offset, limit int, filter repository.BookQueryFilter) ([]models.Book, error) {
 	if f.listFn != nil {
-		return f.listFn(offset, limit)
+		return f.listFn(offset, limit, filter)
 	}
 	return nil, nil
 }
@@ -69,20 +70,104 @@ func (f *fakeBookStore) DeleteByID(id uint) error {
 }
 
 func TestBooksListDataCacheKey(t *testing.T) {
-	assert.Equal(t, "books_g2_offset_5_limit_10", BooksListDataCacheKey(2, 5, 10))
+	assert.Equal(t, "books_g2_offset_5_limit_10", BooksListDataCacheKey(2, 5, 10, repository.BookQueryFilter{}))
+}
+
+func TestNormalizeListBooksQueryEmpty(t *testing.T) {
+	filter, err := NormalizeListBooksQuery(ListBooksQuery{})
+	assert.NoError(t, err)
+	assert.True(t, filter.IsEmpty())
+}
+
+func TestNormalizeListBooksQueryTrimsWhitespace(t *testing.T) {
+	filter, err := NormalizeListBooksQuery(ListBooksQuery{
+		Author:       "  Orwell  ",
+		TitleKeyword: "  Go  ",
+	})
+	assert.NoError(t, err)
+	assert.Equal(t, "Orwell", *filter.Author)
+	assert.Equal(t, "go", *filter.TitleKeyword)
+}
+
+func TestNormalizeListBooksQueryEmptyStringsIgnored(t *testing.T) {
+	filter, err := NormalizeListBooksQuery(ListBooksQuery{
+		Author:       "",
+		TitleKeyword: "   ",
+	})
+	assert.NoError(t, err)
+	assert.True(t, filter.IsEmpty())
+}
+
+func TestNormalizeListBooksQueryInvalidCreatedAfter(t *testing.T) {
+	_, err := NormalizeListBooksQuery(ListBooksQuery{CreatedAfter: "not-a-date"})
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "created_after format")
+}
+
+func TestNormalizeListBooksQueryInvalidCreatedBefore(t *testing.T) {
+	_, err := NormalizeListBooksQuery(ListBooksQuery{CreatedBefore: "not-a-date"})
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "created_before format")
+}
+
+func TestNormalizeListBooksQueryInvalidTimeRange(t *testing.T) {
+	_, err := NormalizeListBooksQuery(ListBooksQuery{
+		CreatedAfter:  "2024-12-31T23:59:59Z",
+		CreatedBefore: "2024-01-01T00:00:00Z",
+	})
+	assert.ErrorIs(t, err, ErrInvalidTimeRange)
+}
+
+func TestNormalizeListBooksQueryValidTimeRange(t *testing.T) {
+	filter, err := NormalizeListBooksQuery(ListBooksQuery{
+		CreatedAfter:  "2024-01-01T00:00:00Z",
+		CreatedBefore: "2024-12-31T23:59:59Z",
+	})
+	assert.NoError(t, err)
+	assert.NotNil(t, filter.CreatedAfter)
+	assert.NotNil(t, filter.CreatedBefore)
+}
+
+func TestNormalizeListBooksQueryTitleCaseInsensitive(t *testing.T) {
+	filter1, err := NormalizeListBooksQuery(ListBooksQuery{TitleKeyword: "Go"})
+	assert.NoError(t, err)
+	filter2, err := NormalizeListBooksQuery(ListBooksQuery{TitleKeyword: "go"})
+	assert.NoError(t, err)
+	filter3, err := NormalizeListBooksQuery(ListBooksQuery{TitleKeyword: "GO"})
+	assert.NoError(t, err)
+	assert.Equal(t, *filter1.TitleKeyword, *filter2.TitleKeyword)
+	assert.Equal(t, *filter2.TitleKeyword, *filter3.TitleKeyword)
+	assert.Equal(t, "go", *filter1.TitleKeyword)
+}
+
+func TestCacheKeySameForEquivalentQueries(t *testing.T) {
+	filter1, err := NormalizeListBooksQuery(ListBooksQuery{
+		TitleKeyword: "Go",
+		CreatedAfter: "2024-01-01T00:00:00Z",
+	})
+	assert.NoError(t, err)
+	filter2, err := NormalizeListBooksQuery(ListBooksQuery{
+		TitleKeyword: "  GO  ",
+		CreatedAfter: "2024-01-01T08:00:00+08:00",
+	})
+	assert.NoError(t, err)
+	key1 := BooksListDataCacheKey(0, 0, 10, filter1)
+	key2 := BooksListDataCacheKey(0, 0, 10, filter2)
+	assert.Equal(t, key1, key2, "semantically equivalent queries should produce the same cache key")
 }
 
 func TestListBooksNilRedisUsesStore(t *testing.T) {
 	want := []models.Book{{ID: 1, Title: "a", Author: "b"}}
 	store := &fakeBookStore{
-		listFn: func(offset, limit int) ([]models.Book, error) {
+		listFn: func(offset, limit int, filter repository.BookQueryFilter) ([]models.Book, error) {
 			assert.Equal(t, 3, offset)
 			assert.Equal(t, 7, limit)
+			assert.True(t, filter.IsEmpty())
 			return want, nil
 		},
 	}
 	svc := NewBookService(store, nil)
-	got, err := svc.ListBooks(context.Background(), 3, 7)
+	got, err := svc.ListBooks(context.Background(), 3, 7, ListBooksQuery{})
 	assert.NoError(t, err)
 	assert.Equal(t, want, got)
 }
@@ -95,7 +180,8 @@ func TestListBooksCacheHit(t *testing.T) {
 	want := []models.Book{{ID: 9, Title: "cached", Author: "x"}}
 	payload, err := json.Marshal(want)
 	assert.NoError(t, err)
-	dataKey := BooksListDataCacheKey(0, 0, 10)
+	emptyFilter := repository.BookQueryFilter{}
+	dataKey := BooksListDataCacheKey(0, 0, 10, emptyFilter)
 
 	gomock.InOrder(
 		mockRedis.EXPECT().Get(gomock.Any(), BooksListCacheGenKey).Return(redis.NewStringResult("", redis.Nil)),
@@ -103,13 +189,13 @@ func TestListBooksCacheHit(t *testing.T) {
 	)
 
 	store := &fakeBookStore{
-		listFn: func(offset, limit int) ([]models.Book, error) {
+		listFn: func(offset, limit int, filter repository.BookQueryFilter) ([]models.Book, error) {
 			t.Fatal("store.List should not run on cache hit")
 			return nil, nil
 		},
 	}
 	svc := NewBookService(store, mockRedis)
-	got, err := svc.ListBooks(context.Background(), 0, 10)
+	got, err := svc.ListBooks(context.Background(), 0, 10, ListBooksQuery{})
 	assert.NoError(t, err)
 	assert.Equal(t, want, got)
 }
@@ -118,7 +204,8 @@ func TestListBooksCacheUnmarshalError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	mockRedis := cache.NewMockCache(ctrl)
-	dataKey := BooksListDataCacheKey(0, 1, 5)
+	emptyFilter := repository.BookQueryFilter{}
+	dataKey := BooksListDataCacheKey(0, 1, 5, emptyFilter)
 
 	gomock.InOrder(
 		mockRedis.EXPECT().Get(gomock.Any(), BooksListCacheGenKey).Return(redis.NewStringResult("0", nil)),
@@ -126,7 +213,7 @@ func TestListBooksCacheUnmarshalError(t *testing.T) {
 	)
 
 	svc := NewBookService(&fakeBookStore{}, mockRedis)
-	_, err := svc.ListBooks(context.Background(), 1, 5)
+	_, err := svc.ListBooks(context.Background(), 1, 5, ListBooksQuery{})
 	assert.Error(t, err)
 	assert.ErrorIs(t, err, ErrListBooksUnmarshal)
 }
@@ -135,7 +222,8 @@ func TestListBooksStoreError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	mockRedis := cache.NewMockCache(ctrl)
-	dataKey := BooksListDataCacheKey(0, 0, 10)
+	emptyFilter := repository.BookQueryFilter{}
+	dataKey := BooksListDataCacheKey(0, 0, 10, emptyFilter)
 	dbErr := errors.New("db down")
 
 	gomock.InOrder(
@@ -144,12 +232,12 @@ func TestListBooksStoreError(t *testing.T) {
 	)
 
 	store := &fakeBookStore{
-		listFn: func(offset, limit int) ([]models.Book, error) {
+		listFn: func(offset, limit int, filter repository.BookQueryFilter) ([]models.Book, error) {
 			return nil, dbErr
 		},
 	}
 	svc := NewBookService(store, mockRedis)
-	_, err := svc.ListBooks(context.Background(), 0, 10)
+	_, err := svc.ListBooks(context.Background(), 0, 10, ListBooksQuery{})
 	assert.Error(t, err)
 	assert.ErrorIs(t, err, ErrListBooksDB)
 }
@@ -159,16 +247,17 @@ func TestListBooksSingleflightCoalescesConcurrentMiss(t *testing.T) {
 	defer ctrl.Finish()
 	mockRedis := cache.NewMockCache(ctrl)
 
+	emptyFilter := repository.BookQueryFilter{}
 	var listCalls atomic.Int32
 	store := &fakeBookStore{
-		listFn: func(offset, limit int) ([]models.Book, error) {
+		listFn: func(offset, limit int, filter repository.BookQueryFilter) ([]models.Book, error) {
 			listCalls.Add(1)
 			time.Sleep(25 * time.Millisecond)
 			return []models.Book{{ID: 1, Title: "t", Author: "a"}}, nil
 		},
 	}
 
-	dataKey := BooksListDataCacheKey(0, 0, 10)
+	dataKey := BooksListDataCacheKey(0, 0, 10, emptyFilter)
 	var mu sync.Mutex
 	cached := ""
 
@@ -212,7 +301,7 @@ func TestListBooksSingleflightCoalescesConcurrentMiss(t *testing.T) {
 	for i := 0; i < n; i++ {
 		go func() {
 			defer wg.Done()
-			_, _ = svc.ListBooks(context.Background(), 0, 10)
+			_, _ = svc.ListBooks(context.Background(), 0, 10, ListBooksQuery{})
 		}()
 	}
 	wg.Wait()
@@ -224,7 +313,8 @@ func TestListBooksRedisSetError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	mockRedis := cache.NewMockCache(ctrl)
-	dataKey := BooksListDataCacheKey(0, 0, 10)
+	emptyFilter := repository.BookQueryFilter{}
+	dataKey := BooksListDataCacheKey(0, 0, 10, emptyFilter)
 	want := []models.Book{{Title: "t", Author: "a"}}
 
 	gomock.InOrder(
@@ -234,12 +324,12 @@ func TestListBooksRedisSetError(t *testing.T) {
 	mockRedis.EXPECT().Set(gomock.Any(), dataKey, gomock.Any(), time.Minute).Return(redis.NewStatusResult("", errors.New("set failed")))
 
 	store := &fakeBookStore{
-		listFn: func(offset, limit int) ([]models.Book, error) {
+		listFn: func(offset, limit int, filter repository.BookQueryFilter) ([]models.Book, error) {
 			return want, nil
 		},
 	}
 	svc := NewBookService(store, mockRedis)
-	_, err := svc.ListBooks(context.Background(), 0, 10)
+	_, err := svc.ListBooks(context.Background(), 0, 10, ListBooksQuery{})
 	assert.Error(t, err)
 	assert.ErrorIs(t, err, ErrListBooksRedis)
 }

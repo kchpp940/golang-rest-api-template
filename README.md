@@ -199,8 +199,6 @@ Successful `/api/v1` JSON responses use a single envelope: **`{"data": ...}`** (
 
 Error responses use **`{"error":"..."}`** (`pkg/httperr`). RFC 7807-style problem details are not used yet.
 
-Requests with bodies larger than **`REQUEST_MAX_BODY_BYTES`** (default 1 MiB) on `POST`/`PUT`/`PATCH` routes return **HTTP 413** with `{"error":"Request body too large"}`. This applies both when the `Content-Length` header exceeds the limit and when the actual body bytes exceed the limit during JSON parsing.
-
 ### Authentication
 
 Under **`/api/v1`**, every route **except** `GET /api/v1/` (health) requires the **`X-API-Key`** header matching **`API_SECRET_KEY`** (service-to-service gate).

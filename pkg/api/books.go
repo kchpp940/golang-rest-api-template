@@ -84,6 +84,15 @@ func parseOffsetLimit(c *gin.Context) (offset, limit int, ok bool) {
 	return o, l, true
 }
 
+func parseListBooksQuery(c *gin.Context) service.ListBooksQuery {
+	return service.ListBooksQuery{
+		Author:        c.Query("author"),
+		TitleKeyword:  c.Query("title"),
+		CreatedAfter:  c.Query("created_after"),
+		CreatedBefore: c.Query("created_before"),
+	}
+}
+
 // contextUserID returns the authenticated users.id set by middleware.JWTAuth.
 func contextUserID(c *gin.Context) (uint, bool) {
 	if c == nil {
@@ -113,13 +122,17 @@ func (h *bookHandler) Healthcheck(c *gin.Context) {
 }
 
 // FindBooks godoc
-// @Summary Get all books with pagination
-// @Description Get a list of all books with optional pagination. List entries are keyed by a monotonic cache generation (no Redis KEYS) and canonical integer offset/limit after parsing (leading zeros and surrounding whitespace in query params do not fragment the cache). Concurrent cache misses for the same offset/limit and generation are coalesced (singleflight) so only one database read and Redis write runs per cache key.
+// @Summary Get all books with pagination and filtering
+// @Description Get a list of books with optional pagination and filtering by author, title keyword, and creation time range. List entries are keyed by a monotonic cache generation (no Redis KEYS) and canonical query parameters after parsing (leading zeros and surrounding whitespace do not fragment the cache). Concurrent cache misses for the same query and generation are coalesced (singleflight) so only one database read and Redis write runs per cache key.
 // @Tags books
 // @Security ApiKeyAuth
 // @Produce json
 // @Param offset query int false "Offset for pagination (must be >= 0)" default(0)
 // @Param limit query int false "Limit for pagination (minimum 1, capped at 100)" default(10)
+// @Param author query string false "Filter by exact author name"
+// @Param title query string false "Filter by title keyword (case-insensitive substring match)"
+// @Param created_after query string false "Filter books created on or after this time (RFC3339 format, e.g. 2024-01-01T00:00:00Z)"
+// @Param created_before query string false "Filter books created on or before this time (RFC3339 format, e.g. 2024-12-31T23:59:59Z)"
 // @Success 200 {array} models.Book "Successfully retrieved list of books"
 // @Failure 400 {string} string "Bad Request"
 // @Failure 500 {string} string "Internal Server Error"
@@ -129,9 +142,12 @@ func (h *bookHandler) FindBooks(c *gin.Context) {
 	if !ok {
 		return
 	}
-	books, err := h.svc.ListBooks(c.Request.Context(), offset, limit)
+	query := parseListBooksQuery(c)
+	books, err := h.svc.ListBooks(c.Request.Context(), offset, limit, query)
 	if err != nil {
 		switch {
+		case errors.Is(err, service.ErrInvalidTimeRange):
+			httperr.Write(c, http.StatusBadRequest, err.Error())
 		case errors.Is(err, service.ErrListBooksDB):
 			httperr.Write(c, http.StatusInternalServerError, "Failed to list books")
 		case errors.Is(err, service.ErrListBooksMarshal):
@@ -141,7 +157,11 @@ func (h *bookHandler) FindBooks(c *gin.Context) {
 		case errors.Is(err, service.ErrListBooksUnmarshal):
 			httperr.Write(c, http.StatusInternalServerError, "Failed to unmarshal cached data")
 		default:
-			httperr.Write(c, http.StatusInternalServerError, "Failed to list books")
+			if strings.Contains(err.Error(), "created_after format") || strings.Contains(err.Error(), "created_before format") {
+				httperr.Write(c, http.StatusBadRequest, err.Error())
+			} else {
+				httperr.Write(c, http.StatusInternalServerError, "Failed to list books")
+			}
 		}
 		return
 	}
@@ -160,7 +180,6 @@ func (h *bookHandler) FindBooks(c *gin.Context) {
 // @Success 201 {object} models.Book "Successfully created book"
 // @Failure 400 {string} string "Bad Request"
 // @Failure 401 {string} string "Unauthorized"
-// @Failure 413 {string} string "Request body too large"
 // @Failure 500 {string} string "Internal Server Error"
 // @Router /books [post]
 func (h *bookHandler) CreateBook(c *gin.Context) {
@@ -170,7 +189,8 @@ func (h *bookHandler) CreateBook(c *gin.Context) {
 		return
 	}
 	var input models.CreateBook
-	if !bindJSON(c, &input) {
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httperr.Write(c, http.StatusBadRequest, err.Error())
 		return
 	}
 	book, err := h.svc.CreateBook(c.Request.Context(), ownerID, input.Title, input.Author)
@@ -223,7 +243,6 @@ func (h *bookHandler) FindBook(c *gin.Context) {
 // @Failure 401 {string} string "Unauthorized"
 // @Failure 403 {string} string "Forbidden"
 // @Failure 404 {string} string "book not found"
-// @Failure 413 {string} string "Request body too large"
 // @Failure 500 {string} string "Internal Server Error"
 // @Router /books/{id} [put]
 func (h *bookHandler) UpdateBook(c *gin.Context) {
@@ -232,12 +251,13 @@ func (h *bookHandler) UpdateBook(c *gin.Context) {
 		httperr.Write(c, http.StatusUnauthorized, "Unauthorized")
 		return
 	}
+	var input models.ReplaceBook
 	id, ok := parseIDParam(c)
 	if !ok {
 		return
 	}
-	var input models.ReplaceBook
-	if !bindJSON(c, &input) {
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httperr.Write(c, http.StatusBadRequest, err.Error())
 		return
 	}
 	book, err := h.svc.ReplaceBook(c.Request.Context(), actorID, id, input.Title, input.Author)
@@ -271,7 +291,6 @@ func (h *bookHandler) UpdateBook(c *gin.Context) {
 // @Failure 401 {string} string "Unauthorized"
 // @Failure 403 {string} string "Forbidden"
 // @Failure 404 {string} string "book not found"
-// @Failure 413 {string} string "Request body too large"
 // @Failure 500 {string} string "Internal Server Error"
 // @Router /books/{id} [patch]
 func (h *bookHandler) PatchBook(c *gin.Context) {
@@ -285,7 +304,8 @@ func (h *bookHandler) PatchBook(c *gin.Context) {
 		return
 	}
 	var input models.PatchBook
-	if !bindJSON(c, &input) {
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httperr.Write(c, http.StatusBadRequest, err.Error())
 		return
 	}
 	if input.Title == nil && input.Author == nil {

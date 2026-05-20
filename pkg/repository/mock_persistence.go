@@ -84,18 +84,18 @@ func (mr *MockBookPersistenceMockRecorder) FirstByID(id any) *gomock.Call {
 }
 
 // List mocks base method.
-func (m *MockBookPersistence) List(offset, limit int) ([]models.Book, error) {
+func (m *MockBookPersistence) List(offset, limit int, filter BookQueryFilter) ([]models.Book, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "List", offset, limit)
+	ret := m.ctrl.Call(m, "List", offset, limit, filter)
 	ret0, _ := ret[0].([]models.Book)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // List indicates an expected call of List.
-func (mr *MockBookPersistenceMockRecorder) List(offset, limit any) *gomock.Call {
+func (mr *MockBookPersistenceMockRecorder) List(offset, limit, filter any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockBookPersistence)(nil).List), offset, limit)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockBookPersistence)(nil).List), offset, limit, filter)
 }
 
 // PatchFields mocks base method.

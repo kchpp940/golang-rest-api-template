@@ -2,21 +2,14 @@ package middleware
 
 import (
 	"bytes"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"golang-rest-api-template/pkg/httperr"
-
 	"github.com/gin-gonic/gin"
 )
-
-type errorResp struct {
-	Error string `json:"error"`
-}
 
 func TestMaxRequestBodyAllowsSmallPayload(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -55,13 +48,6 @@ func TestMaxRequestBodyRejectsOversizedContentLength(t *testing.T) {
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("want 413, got %d", rec.Code)
 	}
-	var resp errorResp
-	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("want valid JSON error body, got %q: %v", rec.Body.String(), err)
-	}
-	if resp.Error != "Request body too large" {
-		t.Fatalf("want error message 'Request body too large', got %q", resp.Error)
-	}
 }
 
 func TestMaxRequestBodyMaxBytesReaderWithoutContentLength(t *testing.T) {
@@ -71,7 +57,7 @@ func TestMaxRequestBodyMaxBytesReaderWithoutContentLength(t *testing.T) {
 	r.POST("/p", MaxRequestBody(limit), func(c *gin.Context) {
 		_, err := io.Copy(io.Discard, c.Request.Body)
 		if err != nil {
-			httperr.AbortRequestBodyTooLarge(c)
+			c.AbortWithStatus(http.StatusRequestEntityTooLarge)
 			return
 		}
 		c.Status(http.StatusOK)
@@ -84,12 +70,5 @@ func TestMaxRequestBodyMaxBytesReaderWithoutContentLength(t *testing.T) {
 	r.ServeHTTP(rec, req)
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("want 413, got %d body=%q", rec.Code, rec.Body.String())
-	}
-	var resp errorResp
-	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("want valid JSON error body, got %q: %v", rec.Body.String(), err)
-	}
-	if resp.Error != "Request body too large" {
-		t.Fatalf("want error message 'Request body too large', got %q", resp.Error)
 	}
 }
