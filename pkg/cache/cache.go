@@ -6,9 +6,10 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"os"
+	"strconv"
+	"strings"
 	"time"
-
-	"golang-rest-api-template/pkg/config"
 
 	"github.com/go-redis/redis/v8"
 )
@@ -27,62 +28,101 @@ type Cache interface {
 // App Redis client must satisfy Cache without requiring Redis KEYS on the keyspace.
 var _ Cache = (*redis.Client)(nil)
 
-// NewRedisClient builds a go-redis client from the supplied RedisConfig.
-func NewRedisClient(cfg config.RedisConfig) (*redis.Client, error) {
-	opts, err := redisOptionsFromConfig(cfg)
+// NewRedisClient builds a go-redis client from environment variables.
+// See redisOptionsFromEnv for supported keys and defaults.
+func NewRedisClient() (*redis.Client, error) {
+	opts, err := redisOptionsFromEnv()
 	if err != nil {
 		return nil, err
 	}
 	return redis.NewClient(opts), nil
 }
 
-func redisOptionsFromConfig(cfg config.RedisConfig) (*redis.Options, error) {
+func redisOptionsFromEnv() (*redis.Options, error) {
 	opts := &redis.Options{
-		Password: cfg.Password,
-	}
-	if cfg.Username != "" {
-		opts.Username = cfg.Username
+		Password: strings.TrimSpace(os.Getenv("REDIS_PASSWORD")),
 	}
 
-	if cfg.Addr != "" {
-		opts.Addr = cfg.Addr
+	if u := strings.TrimSpace(os.Getenv("REDIS_USERNAME")); u != "" {
+		opts.Username = u
+	}
+
+	addr := strings.TrimSpace(os.Getenv("REDIS_ADDR"))
+	if addr != "" {
+		opts.Addr = addr
 	} else {
-		host := cfg.Host
+		host := strings.TrimSpace(os.Getenv("REDIS_HOST"))
 		if host == "" {
 			host = "127.0.0.1"
 		}
-		port := cfg.Port
+		port := strings.TrimSpace(os.Getenv("REDIS_PORT"))
 		if port == "" {
 			port = "6379"
 		}
 		opts.Addr = host + ":" + port
 	}
 
-	if cfg.DB < 0 {
-		return nil, fmt.Errorf("REDIS_DB must be >= 0, got %d", cfg.DB)
-	}
-	opts.DB = cfg.DB
-
-	if cfg.DialTimeout <= 0 {
-		cfg.DialTimeout = 5 * time.Second
-	}
-	if cfg.ReadTimeout <= 0 {
-		cfg.ReadTimeout = 3 * time.Second
-	}
-	if cfg.WriteTimeout <= 0 {
-		cfg.WriteTimeout = 3 * time.Second
-	}
-	opts.DialTimeout = cfg.DialTimeout
-	opts.ReadTimeout = cfg.ReadTimeout
-	opts.WriteTimeout = cfg.WriteTimeout
-
-	if cfg.TLS {
-		tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12}
-		if cfg.TLSInsecure {
-			tlsCfg.InsecureSkipVerify = true // #nosec G402 -- explicit opt-in for non-prod TLS
+	if s := strings.TrimSpace(os.Getenv("REDIS_DB")); s != "" {
+		db, err := strconv.Atoi(s)
+		if err != nil {
+			return nil, fmt.Errorf("REDIS_DB: %w", err)
 		}
-		opts.TLSConfig = tlsCfg
+		if db < 0 {
+			return nil, fmt.Errorf("REDIS_DB must be >= 0, got %d", db)
+		}
+		opts.DB = db
+	}
+
+	dial, err := durationFromEnv("REDIS_DIAL_TIMEOUT", 5*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	read, err := durationFromEnv("REDIS_READ_TIMEOUT", 3*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	write, err := durationFromEnv("REDIS_WRITE_TIMEOUT", 3*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	opts.DialTimeout = dial
+	opts.ReadTimeout = read
+	opts.WriteTimeout = write
+
+	if envTruthy("REDIS_TLS") {
+		cfg := &tls.Config{MinVersion: tls.VersionTLS12}
+		if envTruthy("REDIS_TLS_INSECURE") {
+			// Development only (e.g. self-signed certs). Do not set in production.
+			cfg.InsecureSkipVerify = true // #nosec G402 -- REDIS_TLS_INSECURE explicit opt-in for non-prod TLS
+		}
+		opts.TLSConfig = cfg
 	}
 
 	return opts, nil
+}
+
+// envTruthy reports whether the named environment variable is set to a
+// conventional affirmative value (1, true, yes, on), case-insensitive.
+func envTruthy(key string) bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(key))) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
+
+func durationFromEnv(key string, defaultVal time.Duration) (time.Duration, error) {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return defaultVal, nil
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be a Go duration (e.g. 5s): %w", key, err)
+	}
+	if d <= 0 {
+		return 0, fmt.Errorf("%s must be positive, got %s", key, v)
+	}
+	return d, nil
 }

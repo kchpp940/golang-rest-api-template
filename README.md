@@ -132,20 +132,15 @@ Please refer to the [Makefile](./Makefile) if you need to build in the local env
 
 Copy [`.env.example`](./.env.example) to `.env`, adjust values for your environment, and load them into the process environment (for example `set -a && . ./.env && set +a` in Bash, or `docker compose --env-file .env up` so Compose picks up substitutions). **Do not commit `.env`.**
 
-Names below are loaded exclusively by `pkg/config` and applied to subsystems at startup:
+Names below match `os.Getenv` usage in this repository:
 
 | Variable | Purpose |
 | -------- | ------- |
-| `SERVER_PORT` | HTTP server port (default `8001`) |
 | `POSTGRES_HOST` | PostgreSQL hostname (e.g. `localhost` locally, service name in Compose) |
 | `POSTGRES_DB` | Database name |
 | `POSTGRES_USER` | Database user |
 | `POSTGRES_PASSWORD` | Database password |
 | `POSTGRES_PORT` | PostgreSQL port |
-| `POSTGRES_MAX_OPEN_CONNS` | sql.DB MaxOpenConns (default `25`) |
-| `POSTGRES_MAX_IDLE_CONNS` | sql.DB MaxIdleConns (default `5`, capped at `POSTGRES_MAX_OPEN_CONNS`) |
-| `POSTGRES_CONN_MAX_LIFETIME` | sql.DB ConnMaxLifetime (Go duration, default `1h`) |
-| `POSTGRES_CONN_MAX_IDLE_TIME` | sql.DB ConnMaxIdleTime (Go duration, default `10m`) |
 | `REDIS_ADDR` | Optional full `host:port` for Redis; when set, overrides `REDIS_HOST` / `REDIS_PORT` (`pkg/cache/cache.go`) |
 | `REDIS_HOST` | Redis hostname when `REDIS_ADDR` is unset (default `127.0.0.1`) |
 | `REDIS_PORT` | Redis TCP port when `REDIS_ADDR` is unset (default `6379`) |
@@ -161,9 +156,9 @@ Names below are loaded exclusively by `pkg/config` and applied to subsystems at 
 | `BCRYPT_COST` | Optional bcrypt work factor for **new** password hashes (integer `10`–`31`; default **`12`**, was 14). Values below `10` clamp to `10` with a log line. See [#128](https://github.com/LAA-Software-Engineering/golang-rest-api-template/issues/128). |
 | `API_SECRET_KEY` | Secret compared to the `X-API-Key` header (`pkg/middleware/api_key.go`) |
 | `GIN_MODE` | Standard Gin variable: `debug` (default if unset), `release` (enables Security + XSS middleware in `pkg/api/router.go`), or `test` |
-| `GIN_TRUSTED_PROXIES` | Optional comma-separated CIDRs / IPs trusted for `X-Forwarded-For` / `ClientIP`. If unset or empty, **no proxies are trusted** (only the direct TCP peer is used). |
-| `REQUEST_MAX_BODY_BYTES` | Optional cap on request body bytes for `POST`/`PUT`/`PATCH` (default `1048576`, i.e. 1 MiB; `pkg/middleware/max_body.go`). Must be a positive integer; invalid or non-positive values fall back to the default. |
-| `REQUEST_CONTEXT_TIMEOUT` | Optional per-request deadline for **`/api/v1/**` only** (Go duration, e.g. `60s`); default `60s`. Set to `0`, `off`, or `none` (case-insensitive) to **disable** the timeout middleware (`pkg/middleware/request_timeout.go`). Invalid or negative values fall back to the default. Probes and Swagger are outside this group. |
+| `GIN_TRUSTED_PROXIES` | Optional comma-separated CIDRs trusted for `X-Forwarded-For` / `ClientIP` (`pkg/api/router.go`). If unset, only the direct peer address is used. |
+| `REQUEST_MAX_BODY_BYTES` | Optional cap on JSON/body bytes for `POST`/`PUT`/`PATCH` (default `1048576`, i.e. 1 MiB; `pkg/middleware/max_body.go`). |
+| `REQUEST_CONTEXT_TIMEOUT` | Optional per-request deadline for **`/api/v1/**` only** (Go duration, e.g. `60s`); default `60s`. Set to `0`, `off`, or `none` to disable (`pkg/middleware/request_timeout.go`). Probes and Swagger are outside this group. |
 
 To generate URL-safe random values for `JWT_SECRET_KEY` and `API_SECRET_KEY`, run:
 

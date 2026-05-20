@@ -3,20 +3,18 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
-	"log"
-	"net/http"
-	"os"
-	"os/signal"
-	"syscall"
-	"time"
-
 	"golang-rest-api-template/pkg/api"
 	"golang-rest-api-template/pkg/auth"
 	"golang-rest-api-template/pkg/cache"
 	"golang-rest-api-template/pkg/config"
 	"golang-rest-api-template/pkg/database"
 	"golang-rest-api-template/pkg/middleware"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"go.uber.org/zap"
 )
@@ -65,28 +63,24 @@ func ignorableZapSyncErr(err error) bool {
 }
 
 func main() {
-	cfg, err := config.Load(nil)
-	if err != nil {
-		log.Fatalf("config: %v", err)
-	}
-
-	if err := auth.SetJWTSigningKey([]byte(cfg.JWT.SecretKey)); err != nil {
+	if err := auth.SetJWTSigningKey([]byte(os.Getenv("JWT_SECRET_KEY"))); err != nil {
 		log.Fatalf("invalid JWT_SECRET_KEY: %v", err)
 	}
-	auth.SetBcryptCost(cfg.JWT.BcryptCost)
-	if err := middleware.SetAPISecretKey([]byte(cfg.APIKey.SecretKey)); err != nil {
+	if err := middleware.SetAPISecretKey([]byte(os.Getenv("API_SECRET_KEY"))); err != nil {
 		log.Fatalf("invalid API_SECRET_KEY: %v", err)
 	}
 
-	redisClient, err := cache.NewRedisClient(cfg.Redis)
+	cfg := config.LoadServerConfig()
+
+	redisClient, err := cache.NewRedisClient()
 	if err != nil {
 		log.Fatalf("redis: %v", err)
 	}
-	db := database.NewDatabase(cfg.Postgres)
+	db := database.NewDatabase()
 	if db == nil {
 		log.Fatal("database: could not connect or migrate (see logs above)")
 	}
-	mongo, err := database.SetupMongoDB(cfg.Mongo)
+	mongo, err := database.SetupMongoDB()
 	if err != nil {
 		log.Fatalf("mongo: %v", err)
 	}
@@ -102,21 +96,16 @@ func main() {
 
 	// Gin mode comes from GIN_MODE (debug | release | test); see gin.EnvGinMode.
 	// Gin's init already applied os.Getenv("GIN_MODE"); do not override here.
-	// Use GIN_MODE=release in production so Security/XSS middleware run (pkg/api/router.go).
+	// Use GIN_MODE=release in production so Security/XSS middleware run.
 
-	r := api.NewRouter(
-		logger,
-		mongo,
-		db,
-		redisClient,
-		cfg.Server.TrustedProxies,
-		cfg.Server.MaxBodyBytes,
-		cfg.Server.RequestTimeout,
+	r := api.NewRouter(logger, mongo, db, redisClient, cfg)
+
+	const (
+		serverAddr          = ":8001"
+		shutdownGracePeriod = 30 * time.Second
 	)
-
-	const shutdownGracePeriod = 30 * time.Second
 	srv := &http.Server{
-		Addr:              fmt.Sprintf(":%d", cfg.Server.Port),
+		Addr:              serverAddr,
 		Handler:           r,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,

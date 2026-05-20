@@ -12,14 +12,14 @@ import (
 )
 
 func init() {
+	// Same-length key as production minimum; runs even when TestMain is not linked
+	// (e.g. `go test auth_test.go` alone).
 	if err := SetJWTSigningKey(bytes.Repeat([]byte("k"), MinJWTSecretKeyBytes)); err != nil {
 		panic(err)
 	}
-	SetBcryptCost(defaultBcryptCost)
 }
 
 func TestHashPassword(t *testing.T) {
-	SetBcryptCost(defaultBcryptCost)
 	password := "1234"
 	hashedPassword, err := HashPassword(password)
 	assert.Nil(t, err)
@@ -27,7 +27,7 @@ func TestHashPassword(t *testing.T) {
 }
 
 func TestHashPasswordUsesDefaultBcryptCost(t *testing.T) {
-	SetBcryptCost(defaultBcryptCost)
+	t.Setenv("BCRYPT_COST", "")
 	hash, err := HashPassword("secret")
 	if !assert.NoError(t, err) {
 		return
@@ -39,9 +39,8 @@ func TestHashPasswordUsesDefaultBcryptCost(t *testing.T) {
 	assert.Equal(t, defaultBcryptCost, cost)
 }
 
-func TestHashPasswordUsesExplicitBcryptCost(t *testing.T) {
-	SetBcryptCost(10)
-	t.Cleanup(func() { SetBcryptCost(defaultBcryptCost) })
+func TestHashPasswordUsesBCRYPT_COST(t *testing.T) {
+	t.Setenv("BCRYPT_COST", "10")
 	hash, err := HashPassword("secret")
 	if !assert.NoError(t, err) {
 		return
@@ -53,16 +52,30 @@ func TestHashPasswordUsesExplicitBcryptCost(t *testing.T) {
 	assert.Equal(t, 10, cost)
 }
 
-func TestSetBcryptCostClampsLowToMin(t *testing.T) {
-	SetBcryptCost(1)
-	t.Cleanup(func() { SetBcryptCost(defaultBcryptCost) })
-	assert.Equal(t, minBcryptCost, BcryptCost())
+func TestHashPasswordClampsLowBCRYPT_COSTToMin(t *testing.T) {
+	t.Setenv("BCRYPT_COST", "8")
+	hash, err := HashPassword("secret")
+	if !assert.NoError(t, err) {
+		return
+	}
+	cost, err := bcrypt.Cost([]byte(hash))
+	if !assert.NoError(t, err) {
+		return
+	}
+	assert.Equal(t, minBcryptCost, cost)
 }
 
-func TestSetBcryptCostClampsHighToMax(t *testing.T) {
-	SetBcryptCost(100)
-	t.Cleanup(func() { SetBcryptCost(defaultBcryptCost) })
-	assert.Equal(t, bcrypt.MaxCost, BcryptCost())
+func TestHashPasswordInvalidBcryptCostEnvFallsBackToDefault(t *testing.T) {
+	t.Setenv("BCRYPT_COST", "not-a-number")
+	hash, err := HashPassword("secret")
+	if !assert.NoError(t, err) {
+		return
+	}
+	cost, err := bcrypt.Cost([]byte(hash))
+	if !assert.NoError(t, err) {
+		return
+	}
+	assert.Equal(t, defaultBcryptCost, cost)
 }
 
 func TestGenerateToken(t *testing.T) {
@@ -115,6 +128,7 @@ func TestSetJWTSigningKeyAcceptsMinimumLength(t *testing.T) {
 	assert.Equal(t, secret, JWTSigningKey())
 	_, err = GenerateToken("user-after-rotate", 1)
 	assert.NoError(t, err)
+	// Restore default for other tests in the package.
 	assert.NoError(t, SetJWTSigningKey(bytes.Repeat([]byte("k"), MinJWTSecretKeyBytes)))
 }
 
