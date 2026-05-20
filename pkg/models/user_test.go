@@ -6,33 +6,6 @@ import (
 	"time"
 )
 
-func TestNormalizeUsername(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name     string
-		input    string
-		expected string
-	}{
-		{"already lowercase", "alice", "alice"},
-		{"mixed case", "Alice", "alice"},
-		{"uppercase", "ALICE", "alice"},
-		{"leading spaces", " alice", "alice"},
-		{"trailing spaces", "alice ", "alice"},
-		{"both spaces", " alice ", "alice"},
-		{"mixed case and spaces", " Alice ", "alice"},
-		{"empty after trim", "   ", ""},
-		{"unicode lower", "Élodie", "élodie"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := NormalizeUsername(tt.input)
-			if got != tt.expected {
-				t.Errorf("NormalizeUsername(%q) = %q, want %q", tt.input, got, tt.expected)
-			}
-		})
-	}
-}
-
 func TestUserJSONOmitsPassword(t *testing.T) {
 	u := User{
 		ID:        1,

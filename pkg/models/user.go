@@ -1,13 +1,6 @@
 package models
 
-import (
-	"strings"
-	"time"
-)
-
-func NormalizeUsername(username string) string {
-	return strings.ToLower(strings.TrimSpace(username))
-}
+import "time"
 
 type LoginUser struct {
 	Username string `json:"username" binding:"required"`
@@ -25,10 +18,9 @@ type RegisterSuccessBody struct {
 }
 
 type User struct {
-	ID                uint      `json:"id" gorm:"primary_key"`
-	Username          string    `json:"username"`
-	NormalizedUsername string   `json:"-" gorm:"column:normalized_username;uniqueIndex"`
-	Password          string    `json:"-"`
-	CreatedAt         time.Time `json:"created_at" gorm:"autoCreateTime"`
-	UpdatedAt         time.Time `json:"updated_at" gorm:"autoUpdateTime"`
+	ID        uint      `json:"id" gorm:"primary_key"`
+	Username  string    `json:"username" gorm:"unique"`
+	Password  string    `json:"-"`
+	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
+	UpdatedAt time.Time `json:"updated_at" gorm:"autoUpdateTime"`
 }

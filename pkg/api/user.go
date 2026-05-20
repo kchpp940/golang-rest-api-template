@@ -42,19 +42,17 @@ func NewUserHandler(store repository.UserPersistence) *userHandler {
 // @Success 200 {object} models.LoginAPIResponse "JWT in standard envelope"
 // @Failure 400 {string} string "Bad Request"
 // @Failure 401 {string} string "Unauthorized"
+// @Failure 413 {string} string "Request body too large"
 // @Failure 500 {string} string "Internal Server Error"
 // @Router /login [post]
 func (h *userHandler) LoginHandler(c *gin.Context) {
 	var incoming models.LoginUser
-	if err := c.ShouldBindJSON(&incoming); err != nil {
-		httperr.Write(c, http.StatusBadRequest, err.Error())
+	if !bindJSON(c, &incoming) {
 		return
 	}
 	token, err := h.svc.Login(c.Request.Context(), incoming.Username, incoming.Password)
 	if err != nil {
 		switch {
-		case errors.Is(err, service.ErrEmptyUsername):
-			httperr.Write(c, http.StatusBadRequest, "Username must not be empty")
 		case errors.Is(err, service.ErrInvalidLogin):
 			httperr.Write(c, http.StatusUnauthorized, "Invalid username or password")
 		case errors.Is(err, service.ErrLoginDB), errors.Is(err, service.ErrTokenGenerate):
@@ -79,18 +77,16 @@ func (h *userHandler) LoginHandler(c *gin.Context) {
 // @Success 201 {object} models.RegisterAPIResponse "Registration message in standard envelope"
 // @Failure 400 {string} string "Bad Request"
 // @Failure 409 {string} string "Conflict"
+// @Failure 413 {string} string "Request body too large"
 // @Failure 500 {string} string "Internal Server Error"
 // @Router /register [post]
 func (h *userHandler) RegisterHandler(c *gin.Context) {
 	var user models.LoginUser
-	if err := c.ShouldBindJSON(&user); err != nil {
-		httperr.Write(c, http.StatusBadRequest, err.Error())
+	if !bindJSON(c, &user) {
 		return
 	}
 	if err := h.svc.Register(c.Request.Context(), user.Username, user.Password); err != nil {
 		switch {
-		case errors.Is(err, service.ErrEmptyUsername):
-			httperr.Write(c, http.StatusBadRequest, "Username must not be empty")
 		case errors.Is(err, service.ErrRegisterConflict):
 			httperr.Write(c, http.StatusConflict, "username already taken")
 		case errors.Is(err, service.ErrRegisterHash), errors.Is(err, service.ErrRegisterSave):

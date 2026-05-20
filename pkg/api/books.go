@@ -160,6 +160,7 @@ func (h *bookHandler) FindBooks(c *gin.Context) {
 // @Success 201 {object} models.Book "Successfully created book"
 // @Failure 400 {string} string "Bad Request"
 // @Failure 401 {string} string "Unauthorized"
+// @Failure 413 {string} string "Request body too large"
 // @Failure 500 {string} string "Internal Server Error"
 // @Router /books [post]
 func (h *bookHandler) CreateBook(c *gin.Context) {
@@ -169,8 +170,7 @@ func (h *bookHandler) CreateBook(c *gin.Context) {
 		return
 	}
 	var input models.CreateBook
-	if err := c.ShouldBindJSON(&input); err != nil {
-		httperr.Write(c, http.StatusBadRequest, err.Error())
+	if !bindJSON(c, &input) {
 		return
 	}
 	book, err := h.svc.CreateBook(c.Request.Context(), ownerID, input.Title, input.Author)
@@ -223,6 +223,7 @@ func (h *bookHandler) FindBook(c *gin.Context) {
 // @Failure 401 {string} string "Unauthorized"
 // @Failure 403 {string} string "Forbidden"
 // @Failure 404 {string} string "book not found"
+// @Failure 413 {string} string "Request body too large"
 // @Failure 500 {string} string "Internal Server Error"
 // @Router /books/{id} [put]
 func (h *bookHandler) UpdateBook(c *gin.Context) {
@@ -231,13 +232,12 @@ func (h *bookHandler) UpdateBook(c *gin.Context) {
 		httperr.Write(c, http.StatusUnauthorized, "Unauthorized")
 		return
 	}
-	var input models.ReplaceBook
 	id, ok := parseIDParam(c)
 	if !ok {
 		return
 	}
-	if err := c.ShouldBindJSON(&input); err != nil {
-		httperr.Write(c, http.StatusBadRequest, err.Error())
+	var input models.ReplaceBook
+	if !bindJSON(c, &input) {
 		return
 	}
 	book, err := h.svc.ReplaceBook(c.Request.Context(), actorID, id, input.Title, input.Author)
@@ -271,6 +271,7 @@ func (h *bookHandler) UpdateBook(c *gin.Context) {
 // @Failure 401 {string} string "Unauthorized"
 // @Failure 403 {string} string "Forbidden"
 // @Failure 404 {string} string "book not found"
+// @Failure 413 {string} string "Request body too large"
 // @Failure 500 {string} string "Internal Server Error"
 // @Router /books/{id} [patch]
 func (h *bookHandler) PatchBook(c *gin.Context) {
@@ -284,8 +285,7 @@ func (h *bookHandler) PatchBook(c *gin.Context) {
 		return
 	}
 	var input models.PatchBook
-	if err := c.ShouldBindJSON(&input); err != nil {
-		httperr.Write(c, http.StatusBadRequest, err.Error())
+	if !bindJSON(c, &input) {
 		return
 	}
 	if input.Title == nil && input.Author == nil {

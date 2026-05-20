@@ -51,7 +51,7 @@ func TestUserServiceLoginWrongPassword(t *testing.T) {
 	assert.NoError(t, err)
 	store := &fakeUserStore{
 		findFn: func(username string) (*models.User, error) {
-			return &models.User{Username: "u", NormalizedUsername: "u", Password: string(hash)}, nil
+			return &models.User{Username: "u", Password: string(hash)}, nil
 		},
 	}
 	svc := NewUserService(store)
@@ -112,93 +112,4 @@ func TestUserServiceRegisterSaveError(t *testing.T) {
 	err := svc.Register(context.Background(), "u", "password123")
 	assert.Error(t, err)
 	assert.ErrorIs(t, err, ErrRegisterSave)
-}
-
-func TestUserServiceRegisterNormalizesUsername(t *testing.T) {
-	var createdUsername string
-	store := &fakeUserStore{
-		createFn: func(user *models.User) error {
-			createdUsername = user.Username
-			return nil
-		},
-	}
-	svc := NewUserService(store)
-
-	inputs := []string{"Alice", " ALICE ", "alice  "}
-	for _, input := range inputs {
-		t.Run("register "+input, func(t *testing.T) {
-			err := svc.Register(context.Background(), input, "password123")
-			assert.NoError(t, err)
-			assert.Equal(t, "alice", createdUsername)
-		})
-	}
-}
-
-func TestUserServiceLoginNormalizesUsername(t *testing.T) {
-	hash, err := bcrypt.GenerateFromPassword([]byte("secret"), bcrypt.MinCost)
-	assert.NoError(t, err)
-
-	var queriedUsername string
-	store := &fakeUserStore{
-		findFn: func(username string) (*models.User, error) {
-			queriedUsername = username
-			return &models.User{ID: 1, Username: "alice", Password: string(hash)}, nil
-		},
-	}
-	svc := NewUserService(store)
-
-	inputs := []string{"Alice", " ALICE ", "alice  "}
-	for _, input := range inputs {
-		t.Run("login "+input, func(t *testing.T) {
-			_, err := svc.Login(context.Background(), input, "secret")
-			assert.NoError(t, err)
-			assert.Equal(t, "alice", queriedUsername)
-		})
-	}
-}
-
-func TestUserServiceRegisterConflictAfterNormalization(t *testing.T) {
-	store := &fakeUserStore{
-		createFn: func(user *models.User) error {
-			if user.Username == "alice" {
-				return fmt.Errorf("%w: %v", repository.ErrUserUsernameConflict, gorm.ErrDuplicatedKey)
-			}
-			return nil
-		},
-	}
-	svc := NewUserService(store)
-
-	conflictInputs := []string{"Alice", " ALICE ", "alice  "}
-	for _, input := range conflictInputs {
-		t.Run("conflict "+input, func(t *testing.T) {
-			err := svc.Register(context.Background(), input, "password123")
-			assert.ErrorIs(t, err, ErrRegisterConflict)
-		})
-	}
-}
-
-func TestUserServiceRegisterEmptyUsername(t *testing.T) {
-	store := &fakeUserStore{}
-	svc := NewUserService(store)
-
-	emptyInputs := []string{"", " ", "   ", "\t", "\n", " \t\n "}
-	for _, input := range emptyInputs {
-		t.Run("register empty '"+input+"'", func(t *testing.T) {
-			err := svc.Register(context.Background(), input, "password123")
-			assert.ErrorIs(t, err, ErrEmptyUsername)
-		})
-	}
-}
-
-func TestUserServiceLoginEmptyUsername(t *testing.T) {
-	store := &fakeUserStore{}
-	svc := NewUserService(store)
-
-	emptyInputs := []string{"", " ", "   ", "\t", "\n", " \t\n "}
-	for _, input := range emptyInputs {
-		t.Run("login empty '"+input+"'", func(t *testing.T) {
-			_, err := svc.Login(context.Background(), input, "password123")
-			assert.ErrorIs(t, err, ErrEmptyUsername)
-		})
-	}
 }

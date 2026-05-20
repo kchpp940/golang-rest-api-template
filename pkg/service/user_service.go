@@ -20,7 +20,6 @@ var (
 	ErrRegisterConflict = errors.New("service: username already taken")
 	ErrRegisterHash     = errors.New("service: password hash failed")
 	ErrRegisterSave     = errors.New("service: could not save user")
-	ErrEmptyUsername    = errors.New("service: username must not be empty")
 )
 
 // UserService handles authentication use-cases without Gin.
@@ -35,11 +34,7 @@ func NewUserService(users repository.UserPersistence) *UserService {
 
 // Login validates credentials and returns a JWT token string.
 func (s *UserService) Login(_ context.Context, username, password string) (token string, err error) {
-	normalized := models.NormalizeUsername(username)
-	if normalized == "" {
-		return "", ErrEmptyUsername
-	}
-	dbUser, err := s.users.FindByUsername(normalized)
+	dbUser, err := s.users.FindByUsername(username)
 	if err != nil {
 		if repository.IsUserNotFound(err) {
 			return "", ErrInvalidLogin
@@ -58,19 +53,11 @@ func (s *UserService) Login(_ context.Context, username, password string) (token
 
 // Register creates a new user account.
 func (s *UserService) Register(_ context.Context, username, password string) error {
-	normalized := models.NormalizeUsername(username)
-	if normalized == "" {
-		return ErrEmptyUsername
-	}
 	hashedPassword, err := auth.HashPassword(password)
 	if err != nil {
 		return fmtError(ErrRegisterHash, err)
 	}
-	newUser := &models.User{
-		Username:           normalized,
-		NormalizedUsername: normalized,
-		Password:           hashedPassword,
-	}
+	newUser := &models.User{Username: username, Password: hashedPassword}
 	if err := s.users.Create(newUser); err != nil {
 		if errors.Is(err, repository.ErrUserUsernameConflict) {
 			return ErrRegisterConflict

@@ -2,7 +2,6 @@ package repository
 
 import (
 	"errors"
-	"path/filepath"
 	"testing"
 
 	"golang-rest-api-template/pkg/auth"
@@ -15,8 +14,7 @@ import (
 
 func testUserDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	dbPath := filepath.Join(t.TempDir(), "test.sqlite")
-	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
 	if !assert.NoError(t, err) {
 		t.FailNow()
 	}
@@ -34,74 +32,13 @@ func TestGormUserStoreFindByUsername(t *testing.T) {
 	if !assert.NoError(t, err) {
 		return
 	}
-	assert.NoError(t, s.Create(&models.User{Username: "alice", NormalizedUsername: "alice", Password: hash}))
+	assert.NoError(t, s.Create(&models.User{Username: "alice", Password: hash}))
 
 	u, err := s.FindByUsername("alice")
 	if !assert.NoError(t, err) {
 		return
 	}
 	assert.Equal(t, "alice", u.Username)
-}
-
-func TestGormUserStoreFindByUsernameCaseAndWhitespaceInsensitive(t *testing.T) {
-	db := testUserDB(t)
-	s := NewGormUserStore(db)
-
-	hash, err := auth.HashPassword("secret")
-	if !assert.NoError(t, err) {
-		return
-	}
-	assert.NoError(t, s.Create(&models.User{Username: "alice", NormalizedUsername: "alice", Password: hash}))
-
-	findInputs := []string{"Alice", "ALICE", " alice", "alice ", " Alice "}
-	for _, input := range findInputs {
-		t.Run("find by '"+input+"'", func(t *testing.T) {
-			u, err := s.FindByUsername(input)
-			if !assert.NoError(t, err) {
-				return
-			}
-			assert.Equal(t, "alice", u.Username)
-		})
-	}
-}
-
-func TestGormUserStoreCreateRejectsMissingNormalizedUsername(t *testing.T) {
-	db := testUserDB(t)
-	s := NewGormUserStore(db)
-
-	hash, err := auth.HashPassword("secret")
-	if !assert.NoError(t, err) {
-		return
-	}
-
-	err = s.Create(&models.User{Username: "alice", Password: hash})
-	assert.Error(t, err)
-	assert.ErrorIs(t, err, ErrUserUsernameInvalid)
-
-	err = s.Create(&models.User{Username: "alice", NormalizedUsername: "", Password: hash})
-	assert.Error(t, err)
-	assert.ErrorIs(t, err, ErrUserUsernameInvalid)
-
-	assert.NoError(t, s.Create(&models.User{Username: "alice", NormalizedUsername: "alice", Password: hash}))
-}
-
-func TestGormUserStoreCreateRejectsUnnormalizedNormalizedUsername(t *testing.T) {
-	db := testUserDB(t)
-	s := NewGormUserStore(db)
-
-	hash, err := auth.HashPassword("secret")
-	if !assert.NoError(t, err) {
-		return
-	}
-
-	badInputs := []string{"Alice", " alice", "alice ", " Alice "}
-	for _, input := range badInputs {
-		t.Run("reject normalized_username='"+input+"'", func(t *testing.T) {
-			err := s.Create(&models.User{Username: "alice", NormalizedUsername: input, Password: hash})
-			assert.Error(t, err)
-			assert.ErrorIs(t, err, ErrUserUsernameInvalid)
-		})
-	}
 }
 
 func TestGormUserStoreFindByUsernameNotFound(t *testing.T) {
@@ -121,9 +58,9 @@ func TestGormUserStoreCreateDuplicateUsername(t *testing.T) {
 	if !assert.NoError(t, err) {
 		return
 	}
-	assert.NoError(t, s.Create(&models.User{Username: "dup", NormalizedUsername: "dup", Password: hash}))
+	assert.NoError(t, s.Create(&models.User{Username: "dup", Password: hash}))
 
-	err = s.Create(&models.User{Username: "dup", NormalizedUsername: "dup", Password: hash})
+	err = s.Create(&models.User{Username: "dup", Password: hash})
 	assert.Error(t, err)
 	assert.ErrorIs(t, err, ErrUserUsernameConflict)
 }
