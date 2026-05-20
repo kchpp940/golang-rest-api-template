@@ -68,6 +68,20 @@ func (mr *MockBookPersistenceMockRecorder) DeleteByID(id any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteByID", reflect.TypeOf((*MockBookPersistence)(nil).DeleteByID), id)
 }
 
+// DeleteByIDAndOwner mocks base method.
+func (m *MockBookPersistence) DeleteByIDAndOwner(id, ownerID uint) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteByIDAndOwner", id, ownerID)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteByIDAndOwner indicates an expected call of DeleteByIDAndOwner.
+func (mr *MockBookPersistenceMockRecorder) DeleteByIDAndOwner(id, ownerID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteByIDAndOwner", reflect.TypeOf((*MockBookPersistence)(nil).DeleteByIDAndOwner), id, ownerID)
+}
+
 // FirstByID mocks base method.
 func (m *MockBookPersistence) FirstByID(id uint) (*models.Book, error) {
 	m.ctrl.T.Helper()
@@ -81,6 +95,21 @@ func (m *MockBookPersistence) FirstByID(id uint) (*models.Book, error) {
 func (mr *MockBookPersistenceMockRecorder) FirstByID(id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FirstByID", reflect.TypeOf((*MockBookPersistence)(nil).FirstByID), id)
+}
+
+// FirstByIDAndOwner mocks base method.
+func (m *MockBookPersistence) FirstByIDAndOwner(id, ownerID uint) (*models.Book, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "FirstByIDAndOwner", id, ownerID)
+	ret0, _ := ret[0].(*models.Book)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// FirstByIDAndOwner indicates an expected call of FirstByIDAndOwner.
+func (mr *MockBookPersistenceMockRecorder) FirstByIDAndOwner(id, ownerID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FirstByIDAndOwner", reflect.TypeOf((*MockBookPersistence)(nil).FirstByIDAndOwner), id, ownerID)
 }
 
 // List mocks base method.
@@ -113,6 +142,21 @@ func (mr *MockBookPersistenceMockRecorder) PatchFields(id, title, author any) *g
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PatchFields", reflect.TypeOf((*MockBookPersistence)(nil).PatchFields), id, title, author)
 }
 
+// PatchFieldsByOwner mocks base method.
+func (m *MockBookPersistence) PatchFieldsByOwner(id, ownerID uint, title, author *string) (*models.Book, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "PatchFieldsByOwner", id, ownerID, title, author)
+	ret0, _ := ret[0].(*models.Book)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// PatchFieldsByOwner indicates an expected call of PatchFieldsByOwner.
+func (mr *MockBookPersistenceMockRecorder) PatchFieldsByOwner(id, ownerID, title, author any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PatchFieldsByOwner", reflect.TypeOf((*MockBookPersistence)(nil).PatchFieldsByOwner), id, ownerID, title, author)
+}
+
 // UpdateFields mocks base method.
 func (m *MockBookPersistence) UpdateFields(id uint, title, author string) (*models.Book, error) {
 	m.ctrl.T.Helper()
@@ -126,6 +170,21 @@ func (m *MockBookPersistence) UpdateFields(id uint, title, author string) (*mode
 func (mr *MockBookPersistenceMockRecorder) UpdateFields(id, title, author any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateFields", reflect.TypeOf((*MockBookPersistence)(nil).UpdateFields), id, title, author)
+}
+
+// UpdateFieldsByOwner mocks base method.
+func (m *MockBookPersistence) UpdateFieldsByOwner(id, ownerID uint, title, author string) (*models.Book, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateFieldsByOwner", id, ownerID, title, author)
+	ret0, _ := ret[0].(*models.Book)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// UpdateFieldsByOwner indicates an expected call of UpdateFieldsByOwner.
+func (mr *MockBookPersistenceMockRecorder) UpdateFieldsByOwner(id, ownerID, title, author any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateFieldsByOwner", reflect.TypeOf((*MockBookPersistence)(nil).UpdateFieldsByOwner), id, ownerID, title, author)
 }
 
 // MockUserPersistence is a mock of UserPersistence interface.

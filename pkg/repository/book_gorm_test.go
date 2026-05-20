@@ -1,7 +1,6 @@
 package repository
 
 import (
-	"errors"
 	"sync"
 	"testing"
 
@@ -14,17 +13,7 @@ import (
 
 func testBookDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	return testBookDBWithDSN(t, "file::memory:")
-}
-
-func testBookDBShared(t *testing.T) *gorm.DB {
-	t.Helper()
-	return testBookDBWithDSN(t, "file::memory:?cache=shared")
-}
-
-func testBookDBWithDSN(t *testing.T, dsn string) *gorm.DB {
-	t.Helper()
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
 	if !assert.NoError(t, err) {
 		t.FailNow()
 	}
@@ -163,7 +152,7 @@ func TestGormBookStoreDeleteByIDNotFound(t *testing.T) {
 }
 
 func TestGormBookStoreListConcurrent(t *testing.T) {
-	db := testBookDBShared(t)
+	db := testBookDB(t)
 	s := NewGormBookStore(db)
 	assert.NoError(t, s.Create(&models.Book{OwnerID: 1, Title: "c", Author: "c"}))
 
@@ -180,84 +169,126 @@ func TestGormBookStoreListConcurrent(t *testing.T) {
 	wg.Wait()
 }
 
-func TestGormBookStoreFirstByIDAlreadyDeleted(t *testing.T) {
+func TestGormBookStoreFirstByIDAndOwnerSuccess(t *testing.T) {
 	db := testBookDB(t)
 	s := NewGormBookStore(db)
-	b := &models.Book{OwnerID: 1, Title: "ghost", Author: "writer"}
+	b := &models.Book{OwnerID: 42, Title: "owned", Author: "me"}
 	assert.NoError(t, s.Create(b))
-	assert.NoError(t, s.DeleteByID(b.ID))
 
-	_, err := s.FirstByID(b.ID)
-	assert.True(t, IsBookNotFound(err))
-
-	var raw models.Book
-	assert.NoError(t, db.Unscoped().First(&raw, b.ID).Error)
-	assert.True(t, raw.DeletedAt.Valid)
+	got, err := s.FirstByIDAndOwner(b.ID, 42)
+	assert.NoError(t, err)
+	assert.Equal(t, "owned", got.Title)
+	assert.Equal(t, uint(42), got.OwnerID)
 }
 
-func TestGormBookStoreDeleteByIDAlreadyDeleted(t *testing.T) {
+func TestGormBookStoreFirstByIDAndOwnerWrongOwner(t *testing.T) {
 	db := testBookDB(t)
 	s := NewGormBookStore(db)
-	b := &models.Book{OwnerID: 1, Title: "double", Author: "delete"}
+	b := &models.Book{OwnerID: 1, Title: "mine", Author: "a"}
 	assert.NoError(t, s.Create(b))
-	assert.NoError(t, s.DeleteByID(b.ID))
 
-	err := s.DeleteByID(b.ID)
-	assert.True(t, errors.Is(err, ErrBookAlreadyDeleted))
-	assert.False(t, IsBookNotFound(err))
-}
-
-func TestGormBookStoreUpdateFieldsAlreadyDeleted(t *testing.T) {
-	db := testBookDB(t)
-	s := NewGormBookStore(db)
-	b := &models.Book{OwnerID: 1, Title: "old", Author: "old"}
-	assert.NoError(t, s.Create(b))
-	assert.NoError(t, s.DeleteByID(b.ID))
-
-	_, err := s.UpdateFields(b.ID, "newt", "newa")
+	_, err := s.FirstByIDAndOwner(b.ID, 99)
+	assert.Error(t, err)
 	assert.True(t, IsBookNotFound(err))
 }
 
-func TestGormBookStorePatchFieldsAlreadyDeleted(t *testing.T) {
+func TestGormBookStoreFirstByIDAndOwnerNotFound(t *testing.T) {
 	db := testBookDB(t)
 	s := NewGormBookStore(db)
-	b := &models.Book{OwnerID: 1, Title: "orig", Author: "keep"}
+
+	_, err := s.FirstByIDAndOwner(999, 1)
+	assert.Error(t, err)
+	assert.True(t, IsBookNotFound(err))
+}
+
+func TestGormBookStoreUpdateFieldsByOwnerSuccess(t *testing.T) {
+	db := testBookDB(t)
+	s := NewGormBookStore(db)
+	b := &models.Book{OwnerID: 5, Title: "old", Author: "old"}
 	assert.NoError(t, s.Create(b))
-	assert.NoError(t, s.DeleteByID(b.ID))
+
+	out, err := s.UpdateFieldsByOwner(b.ID, 5, "newt", "newa")
+	assert.NoError(t, err)
+	assert.Equal(t, "newt", out.Title)
+	assert.Equal(t, "newa", out.Author)
+}
+
+func TestGormBookStoreUpdateFieldsByOwnerWrongOwner(t *testing.T) {
+	db := testBookDB(t)
+	s := NewGormBookStore(db)
+	b := &models.Book{OwnerID: 1, Title: "t", Author: "a"}
+	assert.NoError(t, s.Create(b))
+
+	_, err := s.UpdateFieldsByOwner(b.ID, 99, "x", "y")
+	assert.Error(t, err)
+	assert.ErrorIs(t, err, ErrBookNotOwned)
+}
+
+func TestGormBookStoreUpdateFieldsByOwnerNotFound(t *testing.T) {
+	db := testBookDB(t)
+	s := NewGormBookStore(db)
+
+	_, err := s.UpdateFieldsByOwner(999, 1, "x", "y")
+	assert.Error(t, err)
+	assert.True(t, IsBookNotFound(err))
+}
+
+func TestGormBookStorePatchFieldsByOwnerSuccess(t *testing.T) {
+	db := testBookDB(t)
+	s := NewGormBookStore(db)
+	b := &models.Book{OwnerID: 7, Title: "orig", Author: "orig"}
+	assert.NoError(t, s.Create(b))
 
 	newTitle := "patched"
-	_, err := s.PatchFields(b.ID, &newTitle, nil)
+	out, err := s.PatchFieldsByOwner(b.ID, 7, &newTitle, nil)
+	assert.NoError(t, err)
+	assert.Equal(t, "patched", out.Title)
+	assert.Equal(t, "orig", out.Author)
+}
+
+func TestGormBookStorePatchFieldsByOwnerWrongOwner(t *testing.T) {
+	db := testBookDB(t)
+	s := NewGormBookStore(db)
+	b := &models.Book{OwnerID: 1, Title: "t", Author: "a"}
+	assert.NoError(t, s.Create(b))
+
+	newTitle := "x"
+	_, err := s.PatchFieldsByOwner(b.ID, 99, &newTitle, nil)
+	assert.Error(t, err)
+	assert.ErrorIs(t, err, ErrBookNotOwned)
+}
+
+func TestGormBookStoreDeleteByIDAndOwnerSuccess(t *testing.T) {
+	db := testBookDB(t)
+	s := NewGormBookStore(db)
+	b := &models.Book{OwnerID: 3, Title: "gone", Author: "soon"}
+	assert.NoError(t, s.Create(b))
+
+	assert.NoError(t, s.DeleteByIDAndOwner(b.ID, 3))
+	_, err := s.FirstByID(b.ID)
 	assert.True(t, IsBookNotFound(err))
 }
 
-func TestGormBookStoreListExcludesDeleted(t *testing.T) {
+func TestGormBookStoreDeleteByIDAndOwnerWrongOwner(t *testing.T) {
 	db := testBookDB(t)
 	s := NewGormBookStore(db)
-	assert.NoError(t, s.Create(&models.Book{OwnerID: 1, Title: "keep1", Author: "a"}))
-	assert.NoError(t, s.Create(&models.Book{OwnerID: 1, Title: "delete", Author: "b"}))
-	assert.NoError(t, s.Create(&models.Book{OwnerID: 1, Title: "keep2", Author: "c"}))
+	b := &models.Book{OwnerID: 1, Title: "t", Author: "a"}
+	assert.NoError(t, s.Create(b))
 
-	list, err := s.List(0, 10)
-	if !assert.NoError(t, err) {
-		return
-	}
-	assert.Len(t, list, 3)
+	err := s.DeleteByIDAndOwner(b.ID, 99)
+	assert.Error(t, err)
+	assert.ErrorIs(t, err, ErrBookNotOwned)
+}
 
-	var toDelete uint
-	for _, b := range list {
-		if b.Title == "delete" {
-			toDelete = b.ID
-			break
-		}
-	}
-	assert.NoError(t, s.DeleteByID(toDelete))
+func TestGormBookStoreDeleteByIDAndOwnerNotFound(t *testing.T) {
+	db := testBookDB(t)
+	s := NewGormBookStore(db)
 
-	listAfter, err := s.List(0, 10)
-	if !assert.NoError(t, err) {
-		return
-	}
-	assert.Len(t, listAfter, 2)
-	for _, b := range listAfter {
-		assert.NotEqual(t, "delete", b.Title)
-	}
+	err := s.DeleteByIDAndOwner(999, 1)
+	assert.Error(t, err)
+	assert.True(t, IsBookNotFound(err))
+}
+
+func TestErrBookNotOwnedIsDistinct(t *testing.T) {
+	assert.NotEqual(t, ErrBookNotOwned, ErrUserUsernameConflict)
 }

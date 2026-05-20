@@ -1,6 +1,6 @@
 basePath: /api/v1
 definitions:
-  models.Book:
+  golang-rest-api-template_pkg_models.Book:
     properties:
       author:
         type: string
@@ -15,7 +15,7 @@ definitions:
       updated_at:
         type: string
     type: object
-  models.CreateBook:
+  golang-rest-api-template_pkg_models.CreateBook:
     properties:
       author:
         type: string
@@ -25,22 +25,22 @@ definitions:
     - author
     - title
     type: object
-  models.HealthOKBody:
+  golang-rest-api-template_pkg_models.HealthOKBody:
     properties:
       data:
         type: string
     type: object
-  models.LoginAPIResponse:
+  golang-rest-api-template_pkg_models.LoginAPIResponse:
     properties:
       data:
-        $ref: '#/definitions/models.LoginTokenBody'
+        $ref: '#/definitions/golang-rest-api-template_pkg_models.LoginTokenBody'
     type: object
-  models.LoginTokenBody:
+  golang-rest-api-template_pkg_models.LoginTokenBody:
     properties:
       token:
         type: string
     type: object
-  models.LoginUser:
+  golang-rest-api-template_pkg_models.LoginUser:
     properties:
       password:
         type: string
@@ -50,24 +50,24 @@ definitions:
     - password
     - username
     type: object
-  models.PatchBook:
+  golang-rest-api-template_pkg_models.PatchBook:
     properties:
       author:
         type: string
       title:
         type: string
     type: object
-  models.RegisterAPIResponse:
+  golang-rest-api-template_pkg_models.RegisterAPIResponse:
     properties:
       data:
-        $ref: '#/definitions/models.RegisterSuccessBody'
+        $ref: '#/definitions/golang-rest-api-template_pkg_models.RegisterSuccessBody'
     type: object
-  models.RegisterSuccessBody:
+  golang-rest-api-template_pkg_models.RegisterSuccessBody:
     properties:
       message:
         type: string
     type: object
-  models.ReplaceBook:
+  golang-rest-api-template_pkg_models.ReplaceBook:
     properties:
       author:
         type: string
@@ -106,7 +106,7 @@ paths:
         "200":
           description: Health payload in standard envelope
           schema:
-            $ref: '#/definitions/models.HealthOKBody'
+            $ref: '#/definitions/golang-rest-api-template_pkg_models.HealthOKBody'
       summary: ping example
       tags:
       - example
@@ -136,7 +136,7 @@ paths:
           description: Successfully retrieved list of books
           schema:
             items:
-              $ref: '#/definitions/models.Book'
+              $ref: '#/definitions/golang-rest-api-template_pkg_models.Book'
             type: array
         "400":
           description: Bad Request
@@ -154,27 +154,28 @@ paths:
     post:
       consumes:
       - application/json
-      description: Create a new book with the given input data
+      description: Create a new book bound to the authenticated user. Requires X-API-Key
+        and a valid JWT bearer token. The book owner_id is set from the JWT subject.
       parameters:
       - description: Create book object
         in: body
         name: input
         required: true
         schema:
-          $ref: '#/definitions/models.CreateBook'
+          $ref: '#/definitions/golang-rest-api-template_pkg_models.CreateBook'
       produces:
       - application/json
       responses:
         "201":
-          description: Successfully created book
+          description: Successfully created book (owner_id matches JWT user)
           schema:
-            $ref: '#/definitions/models.Book'
+            $ref: '#/definitions/golang-rest-api-template_pkg_models.Book'
         "400":
           description: Bad Request
           schema:
             type: string
         "401":
-          description: Unauthorized
+          description: Unauthorized - missing or invalid JWT
           schema:
             type: string
         "500":
@@ -189,10 +190,8 @@ paths:
       - books
   /books/{id}:
     delete:
-      description: Marks the book as deleted by setting a deleted_at timestamp (soft
-        delete). The record is retained in the database but excluded from list and
-        detail queries. Returns 404 if the book does not exist or has already been
-        soft-deleted.
+      description: Delete the book with the given ID. Requires X-API-Key and JWT.
+        Only the book creator (owner_id) can delete.
       parameters:
       - description: Book ID
         in: path
@@ -203,17 +202,17 @@ paths:
       - application/json
       responses:
         "204":
-          description: Book marked as deleted
+          description: Successfully deleted book
         "401":
-          description: Unauthorized
+          description: Unauthorized - missing or invalid JWT
           schema:
             type: string
         "403":
-          description: Forbidden
+          description: Forbidden - authenticated user is not the book owner
           schema:
             type: string
         "404":
-          description: Book not found or already deleted
+          description: book not found
           schema:
             type: string
         "500":
@@ -223,12 +222,11 @@ paths:
       security:
       - ApiKeyAuth: []
       - JwtAuth: []
-      summary: Soft delete a book by ID
+      summary: Delete a book by ID
       tags:
       - books
     get:
-      description: Get details of a book by its ID. Returns 404 if the book does not
-        exist or has been soft-deleted.
+      description: Get details of a book by its ID
       parameters:
       - description: Book ID
         in: path
@@ -241,9 +239,9 @@ paths:
         "200":
           description: Successfully retrieved book
           schema:
-            $ref: '#/definitions/models.Book'
+            $ref: '#/definitions/golang-rest-api-template_pkg_models.Book'
         "404":
-          description: Book not found or has been soft-deleted
+          description: Book not found
           schema:
             type: string
       security:
@@ -255,8 +253,8 @@ paths:
       consumes:
       - application/json
       description: Updates only fields present in the JSON body (at least one of title
-        or author). Returns 404 if the book does not exist or has been soft-deleted
-        (deleted books cannot be patched).
+        or author). Requires X-API-Key and JWT. Only the book creator (owner_id) can
+        patch.
       parameters:
       - description: Book ID
         in: path
@@ -268,28 +266,28 @@ paths:
         name: input
         required: true
         schema:
-          $ref: '#/definitions/models.PatchBook'
+          $ref: '#/definitions/golang-rest-api-template_pkg_models.PatchBook'
       produces:
       - application/json
       responses:
         "200":
           description: Successfully updated book
           schema:
-            $ref: '#/definitions/models.Book'
+            $ref: '#/definitions/golang-rest-api-template_pkg_models.Book'
         "400":
           description: Bad Request
           schema:
             type: string
         "401":
-          description: Unauthorized
+          description: Unauthorized - missing or invalid JWT
           schema:
             type: string
         "403":
-          description: Forbidden
+          description: Forbidden - authenticated user is not the book owner
           schema:
             type: string
         "404":
-          description: Book not found or has been soft-deleted
+          description: book not found
           schema:
             type: string
         "500":
@@ -305,9 +303,8 @@ paths:
     put:
       consumes:
       - application/json
-      description: Replaces both title and author. Use PATCH for partial updates.
-        Returns 404 if the book does not exist or has been soft-deleted (deleted books
-        cannot be updated).
+      description: Replaces both title and author. Requires X-API-Key and JWT. Only
+        the book creator (owner_id) can update. Use PATCH for partial updates.
       parameters:
       - description: Book ID
         in: path
@@ -319,28 +316,28 @@ paths:
         name: input
         required: true
         schema:
-          $ref: '#/definitions/models.ReplaceBook'
+          $ref: '#/definitions/golang-rest-api-template_pkg_models.ReplaceBook'
       produces:
       - application/json
       responses:
         "200":
           description: Successfully updated book
           schema:
-            $ref: '#/definitions/models.Book'
+            $ref: '#/definitions/golang-rest-api-template_pkg_models.Book'
         "400":
           description: Bad Request
           schema:
             type: string
         "401":
-          description: Unauthorized
+          description: Unauthorized - missing or invalid JWT
           schema:
             type: string
         "403":
-          description: Forbidden
+          description: Forbidden - authenticated user is not the book owner
           schema:
             type: string
         "404":
-          description: Book not found or has been soft-deleted
+          description: book not found
           schema:
             type: string
         "500":
@@ -365,14 +362,14 @@ paths:
         name: user
         required: true
         schema:
-          $ref: '#/definitions/models.LoginUser'
+          $ref: '#/definitions/golang-rest-api-template_pkg_models.LoginUser'
       produces:
       - application/json
       responses:
         "200":
           description: JWT in standard envelope
           schema:
-            $ref: '#/definitions/models.LoginAPIResponse'
+            $ref: '#/definitions/golang-rest-api-template_pkg_models.LoginAPIResponse'
         "400":
           description: Bad Request
           schema:
@@ -401,14 +398,14 @@ paths:
         name: user
         required: true
         schema:
-          $ref: '#/definitions/models.LoginUser'
+          $ref: '#/definitions/golang-rest-api-template_pkg_models.LoginUser'
       produces:
       - application/json
       responses:
         "201":
           description: Registration message in standard envelope
           schema:
-            $ref: '#/definitions/models.RegisterAPIResponse'
+            $ref: '#/definitions/golang-rest-api-template_pkg_models.RegisterAPIResponse'
         "400":
           description: Bad Request
           schema:

@@ -9,7 +9,11 @@ type BookPersistence interface {
 	List(offset, limit int) ([]models.Book, error)
 	Create(book *models.Book) error
 	FirstByID(id uint) (*models.Book, error)
+	FirstByIDAndOwner(id, ownerID uint) (*models.Book, error)
 	UpdateFields(id uint, title, author string) (*models.Book, error)
+	UpdateFieldsByOwner(id, ownerID uint, title, author string) (*models.Book, error)
 	PatchFields(id uint, title, author *string) (*models.Book, error)
+	PatchFieldsByOwner(id, ownerID uint, title, author *string) (*models.Book, error)
 	DeleteByID(id uint) error
+	DeleteByIDAndOwner(id, ownerID uint) error
 }

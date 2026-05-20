@@ -344,7 +344,7 @@ func TestUpdateBookNotFound(t *testing.T) {
 	updateInput := models.ReplaceBook{Title: "New Title", Author: "New Author"}
 	requestBody, _ := json.Marshal(updateInput)
 
-	mockStore.EXPECT().FirstByID(uint(1)).Return(nil, gorm.ErrRecordNotFound)
+	mockStore.EXPECT().UpdateFieldsByOwner(uint(1), uint(1), "New Title", "New Author").Return(nil, gorm.ErrRecordNotFound)
 
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequest("PUT", "/book/1", bytes.NewBuffer(requestBody))
@@ -642,7 +642,7 @@ func TestDeleteBookNotFound(t *testing.T) {
 	r := gin.Default()
 	r.DELETE("/book/:id", withBookActor(1), h.DeleteBook)
 
-	mockStore.EXPECT().FirstByID(uint(1)).Return(nil, gorm.ErrRecordNotFound)
+	mockStore.EXPECT().DeleteByIDAndOwner(uint(1), uint(1)).Return(gorm.ErrRecordNotFound)
 
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequest(http.MethodDelete, "/book/1", nil)
@@ -811,17 +811,14 @@ func TestDeleteBook(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	// Create mock for the database
 	mockStore := repository.NewMockBookPersistence(ctrl)
 	h := NewBookHandler(mockStore, nil)
 
-	// Set up Gin for testing
 	gin.SetMode(gin.TestMode)
 	r := gin.Default()
 	r.DELETE("/book/:id", withBookActor(1), h.DeleteBook)
 
-	mockStore.EXPECT().FirstByID(uint(1)).Return(&models.Book{ID: 1, OwnerID: 1, Title: "t", Author: "a"}, nil).Times(1)
-	mockStore.EXPECT().DeleteByID(uint(1)).Return(nil).Times(1)
+	mockStore.EXPECT().DeleteByIDAndOwner(uint(1), uint(1)).Return(nil).Times(1)
 
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequest(http.MethodDelete, "/book/1", nil)
@@ -843,8 +840,7 @@ func TestDeleteBookDatabaseErrorOnDelete(t *testing.T) {
 	r.DELETE("/book/:id", withBookActor(1), h.DeleteBook)
 
 	delErr := errors.New("delete failed")
-	mockStore.EXPECT().FirstByID(uint(1)).Return(&models.Book{ID: 1, OwnerID: 1}, nil).Times(1)
-	mockStore.EXPECT().DeleteByID(uint(1)).Return(delErr).Times(1)
+	mockStore.EXPECT().DeleteByIDAndOwner(uint(1), uint(1)).Return(delErr).Times(1)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodDelete, "/book/1", nil)

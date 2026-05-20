@@ -7,7 +7,7 @@ import "errors"
 // instead of matching driver-specific strings.
 var ErrUserUsernameConflict = errors.New("repository: username already taken")
 
-// ErrBookAlreadyDeleted is returned when an operation targets a book that has
-// already been soft-deleted. Callers should use errors.Is to distinguish this
-// case from a genuinely missing record (gorm.ErrRecordNotFound).
-var ErrBookAlreadyDeleted = errors.New("repository: book already deleted")
+// ErrBookNotOwned is returned when a book operation fails because the actor
+// is not the book's owner. Callers should use errors.Is to check for this
+// sentinel error rather than comparing strings.
+var ErrBookNotOwned = errors.New("repository: book not owned by actor")
