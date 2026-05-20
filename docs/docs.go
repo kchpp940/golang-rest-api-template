@@ -168,7 +168,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Get details of a book by its ID",
+                "description": "Get details of a book by its ID. Returns 404 if the book does not exist or has been soft-deleted.",
                 "produces": [
                     "application/json"
                 ],
@@ -193,7 +193,7 @@ const docTemplate = `{
                         }
                     },
                     "404": {
-                        "description": "Book not found",
+                        "description": "Book not found or has been soft-deleted",
                         "schema": {
                             "type": "string"
                         }
@@ -209,7 +209,7 @@ const docTemplate = `{
                         "JwtAuth": []
                     }
                 ],
-                "description": "Replaces both title and author. Use PATCH for partial updates.",
+                "description": "Replaces both title and author. Use PATCH for partial updates. Returns 404 if the book does not exist or has been soft-deleted (deleted books cannot be updated).",
                 "consumes": [
                     "application/json"
                 ],
@@ -264,7 +264,7 @@ const docTemplate = `{
                         }
                     },
                     "404": {
-                        "description": "book not found",
+                        "description": "Book not found or has been soft-deleted",
                         "schema": {
                             "type": "string"
                         }
@@ -286,14 +286,14 @@ const docTemplate = `{
                         "JwtAuth": []
                     }
                 ],
-                "description": "Delete the book with the given ID",
+                "description": "Marks the book as deleted by setting a deleted_at timestamp (soft delete). The record is retained in the database but excluded from list and detail queries. Returns 404 if the book does not exist or has already been soft-deleted.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "books"
                 ],
-                "summary": "Delete a book by ID",
+                "summary": "Soft delete a book by ID",
                 "parameters": [
                     {
                         "type": "string",
@@ -305,7 +305,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "204": {
-                        "description": "Successfully deleted book"
+                        "description": "Book marked as deleted"
                     },
                     "401": {
                         "description": "Unauthorized",
@@ -320,7 +320,7 @@ const docTemplate = `{
                         }
                     },
                     "404": {
-                        "description": "book not found",
+                        "description": "Book not found or already deleted",
                         "schema": {
                             "type": "string"
                         }
@@ -342,7 +342,7 @@ const docTemplate = `{
                         "JwtAuth": []
                     }
                 ],
-                "description": "Updates only fields present in the JSON body (at least one of title or author).",
+                "description": "Updates only fields present in the JSON body (at least one of title or author). Returns 404 if the book does not exist or has been soft-deleted (deleted books cannot be patched).",
                 "consumes": [
                     "application/json"
                 ],
@@ -397,7 +397,7 @@ const docTemplate = `{
                         }
                     },
                     "404": {
-                        "description": "book not found",
+                        "description": "Book not found or has been soft-deleted",
                         "schema": {
                             "type": "string"
                         }

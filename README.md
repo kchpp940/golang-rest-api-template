@@ -188,10 +188,22 @@ http://localhost:8001/swagger/index.html
 - `POST /api/v1/books`: Create a new book.
 - `PUT /api/v1/books/:id`: Replace a book's title and author (both fields required in the JSON body).
 - `PATCH /api/v1/books/:id`: Partially update a book (send only the fields to change; at least one of `title` or `author` is required).
-- `DELETE /api/v1/books/:id`: Delete a book.
+- `DELETE /api/v1/books/:id`: Soft delete a book (marks `deleted_at` timestamp; excluded from list and detail queries by default).
 - `POST /api/v1/login`: Login.
 - `POST /api/v1/register`: Register a new user.
 - `GET /swagger/*`: Swagger UI (no `X-API-Key`).
+
+### Soft delete behavior
+
+Book resources use soft deletion via GORM's `DeletedAt` timestamp field. When `DELETE /api/v1/books/:id` is called:
+
+- The book record is **not** permanently removed from the database
+- The `deleted_at` column is set to the current timestamp
+- All public queries (`GET /api/v1/books` list and `GET /api/v1/books/:id` detail) automatically exclude records where `deleted_at IS NOT NULL`
+- Update operations (`PUT`/`PATCH`) on soft-deleted books return **404 Not Found**
+- Cache invalidation still occurs (the list cache generation is bumped) so deleted books disappear from cached list pages
+
+The database retains soft-deleted records for audit or recovery purposes. To permanently remove soft-deleted records, a direct database operation is required.
 
 ### JSON responses
 

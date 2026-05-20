@@ -189,7 +189,10 @@ paths:
       - books
   /books/{id}:
     delete:
-      description: Delete the book with the given ID
+      description: Marks the book as deleted by setting a deleted_at timestamp (soft
+        delete). The record is retained in the database but excluded from list and
+        detail queries. Returns 404 if the book does not exist or has already been
+        soft-deleted.
       parameters:
       - description: Book ID
         in: path
@@ -200,7 +203,7 @@ paths:
       - application/json
       responses:
         "204":
-          description: Successfully deleted book
+          description: Book marked as deleted
         "401":
           description: Unauthorized
           schema:
@@ -210,7 +213,7 @@ paths:
           schema:
             type: string
         "404":
-          description: book not found
+          description: Book not found or already deleted
           schema:
             type: string
         "500":
@@ -220,11 +223,12 @@ paths:
       security:
       - ApiKeyAuth: []
       - JwtAuth: []
-      summary: Delete a book by ID
+      summary: Soft delete a book by ID
       tags:
       - books
     get:
-      description: Get details of a book by its ID
+      description: Get details of a book by its ID. Returns 404 if the book does not
+        exist or has been soft-deleted.
       parameters:
       - description: Book ID
         in: path
@@ -239,7 +243,7 @@ paths:
           schema:
             $ref: '#/definitions/models.Book'
         "404":
-          description: Book not found
+          description: Book not found or has been soft-deleted
           schema:
             type: string
       security:
@@ -251,7 +255,8 @@ paths:
       consumes:
       - application/json
       description: Updates only fields present in the JSON body (at least one of title
-        or author).
+        or author). Returns 404 if the book does not exist or has been soft-deleted
+        (deleted books cannot be patched).
       parameters:
       - description: Book ID
         in: path
@@ -284,7 +289,7 @@ paths:
           schema:
             type: string
         "404":
-          description: book not found
+          description: Book not found or has been soft-deleted
           schema:
             type: string
         "500":
@@ -301,6 +306,8 @@ paths:
       consumes:
       - application/json
       description: Replaces both title and author. Use PATCH for partial updates.
+        Returns 404 if the book does not exist or has been soft-deleted (deleted books
+        cannot be updated).
       parameters:
       - description: Book ID
         in: path
@@ -333,7 +340,7 @@ paths:
           schema:
             type: string
         "404":
-          description: book not found
+          description: Book not found or has been soft-deleted
           schema:
             type: string
         "500":

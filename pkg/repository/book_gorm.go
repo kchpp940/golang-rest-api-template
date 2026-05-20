@@ -36,6 +36,14 @@ func (s *GormBookStore) FirstByID(id uint) (*models.Book, error) {
 	return &book, nil
 }
 
+func (s *GormBookStore) firstByIDIncludingDeleted(id uint) (*models.Book, error) {
+	var book models.Book
+	if err := s.db.Unscoped().First(&book, id).Error; err != nil {
+		return nil, err
+	}
+	return &book, nil
+}
+
 func (s *GormBookStore) UpdateFields(id uint, title, author string) (*models.Book, error) {
 	book, err := s.FirstByID(id)
 	if err != nil {
@@ -78,9 +86,12 @@ func (s *GormBookStore) PatchFields(id uint, title, author *string) (*models.Boo
 }
 
 func (s *GormBookStore) DeleteByID(id uint) error {
-	book, err := s.FirstByID(id)
+	book, err := s.firstByIDIncludingDeleted(id)
 	if err != nil {
 		return err
+	}
+	if book.DeletedAt.Valid {
+		return ErrBookAlreadyDeleted
 	}
 	return s.db.Delete(book).Error
 }

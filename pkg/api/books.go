@@ -183,14 +183,18 @@ func (h *bookHandler) CreateBook(c *gin.Context) {
 
 // FindBook godoc
 // @Summary Find a book by ID
-// @Description Get details of a book by its ID
+// @Description Get details of a book by its ID. Returns 404 if the book does not exist or has been soft-deleted.
 // @Tags books
 // @Security ApiKeyAuth
 // @Produce json
 // @Param id path string true "Book ID"
 // @Success 200 {object} models.Book "Successfully retrieved book"
-// @Failure 404 {string} string "Book not found"
+// @Failure 404 {string} string "Book not found or has been soft-deleted"
 // @Router /books/{id} [get]
+func isBookMissing(err error) bool {
+	return repository.IsBookNotFound(err) || errors.Is(err, repository.ErrBookAlreadyDeleted)
+}
+
 func (h *bookHandler) FindBook(c *gin.Context) {
 	id, ok := parseIDParam(c)
 	if !ok {
@@ -198,7 +202,7 @@ func (h *bookHandler) FindBook(c *gin.Context) {
 	}
 	book, err := h.svc.GetBook(c.Request.Context(), id)
 	if err != nil {
-		if repository.IsBookNotFound(err) {
+		if isBookMissing(err) {
 			httperr.Write(c, http.StatusNotFound, "book not found")
 			return
 		}
@@ -210,7 +214,7 @@ func (h *bookHandler) FindBook(c *gin.Context) {
 
 // UpdateBook godoc
 // @Summary Replace a book by ID (PUT)
-// @Description Replaces both title and author. Use PATCH for partial updates.
+// @Description Replaces both title and author. Use PATCH for partial updates. Returns 404 if the book does not exist or has been soft-deleted (deleted books cannot be updated).
 // @Tags books
 // @Security ApiKeyAuth
 // @Security JwtAuth
@@ -222,7 +226,7 @@ func (h *bookHandler) FindBook(c *gin.Context) {
 // @Failure 400 {string} string "Bad Request"
 // @Failure 401 {string} string "Unauthorized"
 // @Failure 403 {string} string "Forbidden"
-// @Failure 404 {string} string "book not found"
+// @Failure 404 {string} string "Book not found or has been soft-deleted"
 // @Failure 500 {string} string "Internal Server Error"
 // @Router /books/{id} [put]
 func (h *bookHandler) UpdateBook(c *gin.Context) {
@@ -242,7 +246,7 @@ func (h *bookHandler) UpdateBook(c *gin.Context) {
 	}
 	book, err := h.svc.ReplaceBook(c.Request.Context(), actorID, id, input.Title, input.Author)
 	if err != nil {
-		if repository.IsBookNotFound(err) {
+		if isBookMissing(err) {
 			httperr.Write(c, http.StatusNotFound, "book not found")
 			return
 		}
@@ -258,7 +262,7 @@ func (h *bookHandler) UpdateBook(c *gin.Context) {
 
 // PatchBook godoc
 // @Summary Partially update a book by ID (PATCH)
-// @Description Updates only fields present in the JSON body (at least one of title or author).
+// @Description Updates only fields present in the JSON body (at least one of title or author). Returns 404 if the book does not exist or has been soft-deleted (deleted books cannot be patched).
 // @Tags books
 // @Security ApiKeyAuth
 // @Security JwtAuth
@@ -270,7 +274,7 @@ func (h *bookHandler) UpdateBook(c *gin.Context) {
 // @Failure 400 {string} string "Bad Request"
 // @Failure 401 {string} string "Unauthorized"
 // @Failure 403 {string} string "Forbidden"
-// @Failure 404 {string} string "book not found"
+// @Failure 404 {string} string "Book not found or has been soft-deleted"
 // @Failure 500 {string} string "Internal Server Error"
 // @Router /books/{id} [patch]
 func (h *bookHandler) PatchBook(c *gin.Context) {
@@ -294,7 +298,7 @@ func (h *bookHandler) PatchBook(c *gin.Context) {
 	}
 	book, err := h.svc.PatchBook(c.Request.Context(), actorID, id, input.Title, input.Author)
 	if err != nil {
-		if repository.IsBookNotFound(err) {
+		if isBookMissing(err) {
 			httperr.Write(c, http.StatusNotFound, "book not found")
 			return
 		}
@@ -309,17 +313,17 @@ func (h *bookHandler) PatchBook(c *gin.Context) {
 }
 
 // DeleteBook godoc
-// @Summary Delete a book by ID
-// @Description Delete the book with the given ID
+// @Summary Soft delete a book by ID
+// @Description Marks the book as deleted by setting a deleted_at timestamp (soft delete). The record is retained in the database but excluded from list and detail queries. Returns 404 if the book does not exist or has already been soft-deleted.
 // @Tags books
 // @Security ApiKeyAuth
 // @Security JwtAuth
 // @Produce json
 // @Param id path string true "Book ID"
-// @Success 204 "Successfully deleted book"
+// @Success 204 "Book marked as deleted"
 // @Failure 401 {string} string "Unauthorized"
 // @Failure 403 {string} string "Forbidden"
-// @Failure 404 {string} string "book not found"
+// @Failure 404 {string} string "Book not found or already deleted"
 // @Failure 500 {string} string "Internal Server Error"
 // @Router /books/{id} [delete]
 func (h *bookHandler) DeleteBook(c *gin.Context) {
@@ -333,7 +337,7 @@ func (h *bookHandler) DeleteBook(c *gin.Context) {
 		return
 	}
 	if err := h.svc.DeleteBook(c.Request.Context(), actorID, id); err != nil {
-		if repository.IsBookNotFound(err) {
+		if isBookMissing(err) {
 			httperr.Write(c, http.StatusNotFound, "book not found")
 			return
 		}
