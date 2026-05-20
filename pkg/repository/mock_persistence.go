@@ -84,18 +84,18 @@ func (mr *MockBookPersistenceMockRecorder) FirstByID(id any) *gomock.Call {
 }
 
 // List mocks base method.
-func (m *MockBookPersistence) List(offset, limit int, filter BookQueryFilter) ([]models.Book, error) {
+func (m *MockBookPersistence) List(offset, limit int) ([]models.Book, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "List", offset, limit, filter)
+	ret := m.ctrl.Call(m, "List", offset, limit)
 	ret0, _ := ret[0].([]models.Book)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // List indicates an expected call of List.
-func (mr *MockBookPersistenceMockRecorder) List(offset, limit, filter any) *gomock.Call {
+func (mr *MockBookPersistenceMockRecorder) List(offset, limit any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockBookPersistence)(nil).List), offset, limit, filter)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockBookPersistence)(nil).List), offset, limit)
 }
 
 // PatchFields mocks base method.
@@ -179,4 +179,48 @@ func (m *MockUserPersistence) FindByUsername(username string) (*models.User, err
 func (mr *MockUserPersistenceMockRecorder) FindByUsername(username any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindByUsername", reflect.TypeOf((*MockUserPersistence)(nil).FindByUsername), username)
+}
+
+// FindByEmail mocks base method.
+func (m *MockUserPersistence) FindByEmail(email string) (*models.User, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "FindByEmail", email)
+	ret0, _ := ret[0].(*models.User)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// FindByEmail indicates an expected call of FindByEmail.
+func (mr *MockUserPersistenceMockRecorder) FindByEmail(email any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindByEmail", reflect.TypeOf((*MockUserPersistence)(nil).FindByEmail), email)
+}
+
+// FindByID mocks base method.
+func (m *MockUserPersistence) FindByID(id uint) (*models.User, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "FindByID", id)
+	ret0, _ := ret[0].(*models.User)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// FindByID indicates an expected call of FindByID.
+func (mr *MockUserPersistenceMockRecorder) FindByID(id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindByID", reflect.TypeOf((*MockUserPersistence)(nil).FindByID), id)
+}
+
+// UpdateProfile mocks base method.
+func (m *MockUserPersistence) UpdateProfile(id uint, displayName, email *string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateProfile", id, displayName, email)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// UpdateProfile indicates an expected call of UpdateProfile.
+func (mr *MockUserPersistenceMockRecorder) UpdateProfile(id, displayName, email any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateProfile", reflect.TypeOf((*MockUserPersistence)(nil).UpdateProfile), id, displayName, email)
 }

@@ -18,24 +18,9 @@ func NewGormBookStore(db *gorm.DB) *GormBookStore {
 	return &GormBookStore{db: db}
 }
 
-func (s *GormBookStore) List(offset, limit int, filter BookQueryFilter) ([]models.Book, error) {
+func (s *GormBookStore) List(offset, limit int) ([]models.Book, error) {
 	var out []models.Book
-	tx := s.db.Model(&models.Book{})
-
-	if filter.Author != nil && *filter.Author != "" {
-		tx = tx.Where("author = ?", *filter.Author)
-	}
-	if filter.TitleKeyword != nil && *filter.TitleKeyword != "" {
-		tx = tx.Where("LOWER(title) LIKE ?", "%"+*filter.TitleKeyword+"%")
-	}
-	if filter.CreatedAfter != nil {
-		tx = tx.Where("created_at >= ?", *filter.CreatedAfter)
-	}
-	if filter.CreatedBefore != nil {
-		tx = tx.Where("created_at <= ?", *filter.CreatedBefore)
-	}
-
-	err := tx.Offset(offset).Limit(limit).Find(&out).Error
+	err := s.db.Offset(offset).Limit(limit).Find(&out).Error
 	return out, err
 }
 

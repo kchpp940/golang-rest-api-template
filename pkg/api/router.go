@@ -59,6 +59,9 @@ func NewRouter(logger *zap.Logger, mongoCollection *mongo.Collection, db *gorm.D
 
 		v1.POST("/login", middleware.APIKeyAuth(), users.LoginHandler)
 		v1.POST("/register", middleware.APIKeyAuth(), users.RegisterHandler)
+
+		v1.GET("/me", middleware.APIKeyAuth(), middleware.JWTAuth(), users.GetProfileHandler)
+		v1.PATCH("/me", middleware.APIKeyAuth(), middleware.JWTAuth(), users.UpdateProfileHandler)
 	}
 	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerfiles.Handler))
 

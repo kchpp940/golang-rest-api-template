@@ -7,10 +7,15 @@ type HealthOKBody struct {
 
 // LoginAPIResponse documents POST /login 200 JSON.
 type LoginAPIResponse struct {
-	Data LoginTokenBody `json:"data"`
+	Data LoginResponse `json:"data"`
 }
 
 // RegisterAPIResponse documents POST /register 201 JSON.
 type RegisterAPIResponse struct {
-	Data RegisterSuccessBody `json:"data"`
+	Data RegisterResponse `json:"data"`
+}
+
+// ProfileAPIResponse documents GET /me 200 JSON.
+type ProfileAPIResponse struct {
+	Data UserResponse `json:"data"`
 }

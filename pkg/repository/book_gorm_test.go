@@ -30,7 +30,7 @@ func TestGormBookStoreListCreateFirstByID(t *testing.T) {
 	assert.NoError(t, s.Create(&models.Book{OwnerID: 1, Title: "A", Author: "1"}))
 	assert.NoError(t, s.Create(&models.Book{OwnerID: 1, Title: "B", Author: "2"}))
 
-	list, err := s.List(0, 10, BookQueryFilter{})
+	list, err := s.List(0, 10)
 	if !assert.NoError(t, err) {
 		return
 	}
@@ -61,7 +61,7 @@ func TestGormBookStoreListOffsetLimit(t *testing.T) {
 		assert.NoError(t, s.Create(&models.Book{OwnerID: 1, Title: string(rune('A' + i)), Author: "x"}))
 	}
 
-	page, err := s.List(1, 2, BookQueryFilter{})
+	page, err := s.List(1, 2)
 	if !assert.NoError(t, err) {
 		return
 	}
@@ -162,7 +162,7 @@ func TestGormBookStoreListConcurrent(t *testing.T) {
 	for i := 0; i < n; i++ {
 		go func() {
 			defer wg.Done()
-			_, err := s.List(0, 10, BookQueryFilter{})
+			_, err := s.List(0, 10)
 			assert.NoError(t, err)
 		}()
 	}

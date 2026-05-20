@@ -163,111 +163,6 @@ func TestFindBooksLimitBelowOne(t *testing.T) {
 	assert.Contains(t, w.Body.String(), "limit must be at least 1")
 }
 
-func TestFindBooksInvalidCreatedAfterFormat(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-	mockStore := repository.NewMockBookPersistence(ctrl)
-	mockCache := cache.NewMockCache(ctrl)
-	h := NewBookHandler(mockStore, mockCache)
-
-	gin.SetMode(gin.TestMode)
-	r := gin.Default()
-	r.GET("/books", h.FindBooks)
-
-	w := httptest.NewRecorder()
-	req, _ := http.NewRequest("GET", "/books?created_after=not-a-date", nil)
-	r.ServeHTTP(w, req)
-
-	assert.Equal(t, http.StatusBadRequest, w.Code)
-	assert.Contains(t, w.Body.String(), "created_after format")
-}
-
-func TestFindBooksInvalidCreatedBeforeFormat(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-	mockStore := repository.NewMockBookPersistence(ctrl)
-	mockCache := cache.NewMockCache(ctrl)
-	h := NewBookHandler(mockStore, mockCache)
-
-	gin.SetMode(gin.TestMode)
-	r := gin.Default()
-	r.GET("/books", h.FindBooks)
-
-	w := httptest.NewRecorder()
-	req, _ := http.NewRequest("GET", "/books?created_before=not-a-date", nil)
-	r.ServeHTTP(w, req)
-
-	assert.Equal(t, http.StatusBadRequest, w.Code)
-	assert.Contains(t, w.Body.String(), "created_before format")
-}
-
-func TestFindBooksCreatedAfterAfterBefore(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-	mockStore := repository.NewMockBookPersistence(ctrl)
-	mockCache := cache.NewMockCache(ctrl)
-	h := NewBookHandler(mockStore, mockCache)
-
-	gin.SetMode(gin.TestMode)
-	r := gin.Default()
-	r.GET("/books", h.FindBooks)
-
-	w := httptest.NewRecorder()
-	req, _ := http.NewRequest("GET", "/books?created_after=2024-12-31T23:59:59Z&created_before=2024-01-01T00:00:00Z", nil)
-	r.ServeHTTP(w, req)
-
-	assert.Equal(t, http.StatusBadRequest, w.Code)
-	assert.Contains(t, w.Body.String(), "created_after must not be later than created_before")
-}
-
-func TestFindBooksEmptyStringFiltersIgnored(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-	mockStore := repository.NewMockBookPersistence(ctrl)
-	mockCache := cache.NewMockCache(ctrl)
-	h := NewBookHandler(mockStore, mockCache)
-
-	gin.SetMode(gin.TestMode)
-	r := gin.Default()
-	r.GET("/books", h.FindBooks)
-
-	emptyFilter := repository.BookQueryFilter{}
-	dataKey := service.BooksListDataCacheKey(0, 0, 10, emptyFilter)
-
-	gomock.InOrder(
-		mockCache.EXPECT().Get(gomock.Any(), service.BooksListCacheGenKey).Return(redis.NewStringResult("", redis.Nil)),
-		mockCache.EXPECT().Get(gomock.Any(), dataKey).Return(redis.NewStringResult("", redis.Nil)),
-	)
-	mockCache.EXPECT().Set(gomock.Any(), dataKey, gomock.Any(), time.Minute).Return(redis.NewStatusResult("OK", nil))
-
-	mockStore.EXPECT().List(0, 10, emptyFilter).Return([]models.Book{}, nil)
-
-	w := httptest.NewRecorder()
-	req, _ := http.NewRequest("GET", "/books?author=&title=&created_after=&created_before=", nil)
-	r.ServeHTTP(w, req)
-
-	assert.Equal(t, http.StatusOK, w.Code)
-}
-
-func TestFindBooksInvalidTimeRange(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-	mockStore := repository.NewMockBookPersistence(ctrl)
-	mockCache := cache.NewMockCache(ctrl)
-	h := NewBookHandler(mockStore, mockCache)
-
-	gin.SetMode(gin.TestMode)
-	r := gin.Default()
-	r.GET("/books", h.FindBooks)
-
-	w := httptest.NewRecorder()
-	req, _ := http.NewRequest("GET", "/books?created_after=2024-12-31T23:59:59Z&created_before=2024-01-01T00:00:00Z", nil)
-	r.ServeHTTP(w, req)
-
-	assert.Equal(t, http.StatusBadRequest, w.Code)
-	assert.Contains(t, w.Body.String(), "created_after must not be later than created_before")
-}
-
 func TestFindBooksLimitCappedAtMax(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "cap_limit.sqlite")
 	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
@@ -288,12 +183,11 @@ func TestFindBooksLimitCappedAtMax(t *testing.T) {
 	mockCache := cache.NewMockCache(ctrl)
 	h := NewBookHandler(repository.NewGormBookStore(db), mockCache)
 
-	emptyFilter := repository.BookQueryFilter{}
 	gomock.InOrder(
 		mockCache.EXPECT().Get(gomock.Any(), service.BooksListCacheGenKey).Return(redis.NewStringResult("", redis.Nil)),
-		mockCache.EXPECT().Get(gomock.Any(), service.BooksListDataCacheKey(0, 0, findBooksMaxLimit, emptyFilter)).Return(redis.NewStringResult("", redis.Nil)),
+		mockCache.EXPECT().Get(gomock.Any(), service.BooksListDataCacheKey(0, 0, findBooksMaxLimit)).Return(redis.NewStringResult("", redis.Nil)),
 	)
-	mockCache.EXPECT().Set(gomock.Any(), service.BooksListDataCacheKey(0, 0, findBooksMaxLimit, emptyFilter), gomock.Any(), time.Minute).Return(redis.NewStatusResult("OK", nil)).Times(1)
+	mockCache.EXPECT().Set(gomock.Any(), service.BooksListDataCacheKey(0, 0, findBooksMaxLimit), gomock.Any(), time.Minute).Return(redis.NewStatusResult("OK", nil)).Times(1)
 
 	gin.SetMode(gin.TestMode)
 	r := gin.Default()
@@ -595,10 +489,9 @@ func TestFindBooksDatabaseError(t *testing.T) {
 	r := gin.Default()
 	r.GET("/books", h.FindBooks)
 
-	emptyFilter := repository.BookQueryFilter{}
 	gomock.InOrder(
 		mockCache.EXPECT().Get(gomock.Any(), service.BooksListCacheGenKey).Return(redis.NewStringResult("", redis.Nil)),
-		mockCache.EXPECT().Get(gomock.Any(), service.BooksListDataCacheKey(0, 0, 10, emptyFilter)).Return(redis.NewStringResult("", redis.Nil)),
+		mockCache.EXPECT().Get(gomock.Any(), service.BooksListDataCacheKey(0, 0, 10)).Return(redis.NewStringResult("", redis.Nil)),
 	)
 
 	w := httptest.NewRecorder()
@@ -778,12 +671,11 @@ func TestFindBooks(t *testing.T) {
 	mockCache := cache.NewMockCache(ctrl)
 	h := NewBookHandler(repository.NewGormBookStore(db), mockCache)
 
-	emptyFilter := repository.BookQueryFilter{}
 	gomock.InOrder(
 		mockCache.EXPECT().Get(gomock.Any(), service.BooksListCacheGenKey).Return(redis.NewStringResult("0", nil)),
-		mockCache.EXPECT().Get(gomock.Any(), service.BooksListDataCacheKey(0, 0, 10, emptyFilter)).Return(redis.NewStringResult("", redis.Nil)),
+		mockCache.EXPECT().Get(gomock.Any(), service.BooksListDataCacheKey(0, 0, 10)).Return(redis.NewStringResult("", redis.Nil)),
 	)
-	mockCache.EXPECT().Set(gomock.Any(), service.BooksListDataCacheKey(0, 0, 10, emptyFilter), gomock.Any(), time.Minute).Return(redis.NewStatusResult("OK", nil)).Times(1)
+	mockCache.EXPECT().Set(gomock.Any(), service.BooksListDataCacheKey(0, 0, 10), gomock.Any(), time.Minute).Return(redis.NewStatusResult("OK", nil)).Times(1)
 
 	gin.SetMode(gin.TestMode)
 	r := gin.Default()
@@ -990,9 +882,8 @@ func TestFindBooksSingleflightCoalescesDB(t *testing.T) {
 	mockCache := cache.NewMockCache(ctrl)
 	h := NewBookHandler(repository.NewGormBookStore(db), mockCache)
 
-	emptyFilter := repository.BookQueryFilter{}
 	const n = 50
-	dataKey := service.BooksListDataCacheKey(0, 0, 10, emptyFilter)
+	dataKey := service.BooksListDataCacheKey(0, 0, 10)
 	var cacheMu sync.Mutex
 	var cachedPayload string
 	mockCache.EXPECT().Get(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, key string) *redis.StringCmd {
@@ -1085,8 +976,7 @@ func TestFindBooksLeadingZerosShareListCache(t *testing.T) {
 	mockCache := cache.NewMockCache(ctrl)
 	h := NewBookHandler(repository.NewGormBookStore(db), mockCache)
 
-	emptyFilter := repository.BookQueryFilter{}
-	dataKey := service.BooksListDataCacheKey(0, 0, 10, emptyFilter)
+	dataKey := service.BooksListDataCacheKey(0, 0, 10)
 	var cacheMu sync.Mutex
 	var cachedPayload string
 	mockCache.EXPECT().Get(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, key string) *redis.StringCmd {
