@@ -41,7 +41,7 @@ const docTemplate = `{
                     "200": {
                         "description": "Health payload in standard envelope",
                         "schema": {
-                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.HealthOKBody"
+                            "$ref": "#/definitions/models.HealthOKBody"
                         }
                     }
                 }
@@ -84,7 +84,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/golang-rest-api-template_pkg_models.Book"
+                                "$ref": "#/definitions/models.Book"
                             }
                         }
                     },
@@ -111,7 +111,7 @@ const docTemplate = `{
                         "JwtAuth": []
                     }
                 ],
-                "description": "Create a new book bound to the authenticated user. Requires X-API-Key and a valid JWT bearer token. The book owner_id is set from the JWT subject.",
+                "description": "Create a new book with the given input data",
                 "consumes": [
                     "application/json"
                 ],
@@ -129,15 +129,15 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.CreateBook"
+                            "$ref": "#/definitions/models.CreateBook"
                         }
                     }
                 ],
                 "responses": {
                     "201": {
-                        "description": "Successfully created book (owner_id matches JWT user)",
+                        "description": "Successfully created book",
                         "schema": {
-                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.Book"
+                            "$ref": "#/definitions/models.Book"
                         }
                     },
                     "400": {
@@ -147,7 +147,7 @@ const docTemplate = `{
                         }
                     },
                     "401": {
-                        "description": "Unauthorized - missing or invalid JWT",
+                        "description": "Unauthorized",
                         "schema": {
                             "type": "string"
                         }
@@ -189,7 +189,7 @@ const docTemplate = `{
                     "200": {
                         "description": "Successfully retrieved book",
                         "schema": {
-                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.Book"
+                            "$ref": "#/definitions/models.Book"
                         }
                     },
                     "404": {
@@ -209,7 +209,7 @@ const docTemplate = `{
                         "JwtAuth": []
                     }
                 ],
-                "description": "Replaces both title and author. Requires X-API-Key and JWT. Only the book creator (owner_id) can update. Use PATCH for partial updates.",
+                "description": "Replaces both title and author. Use PATCH for partial updates.",
                 "consumes": [
                     "application/json"
                 ],
@@ -234,7 +234,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.ReplaceBook"
+                            "$ref": "#/definitions/models.ReplaceBook"
                         }
                     }
                 ],
@@ -242,7 +242,7 @@ const docTemplate = `{
                     "200": {
                         "description": "Successfully updated book",
                         "schema": {
-                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.Book"
+                            "$ref": "#/definitions/models.Book"
                         }
                     },
                     "400": {
@@ -252,13 +252,13 @@ const docTemplate = `{
                         }
                     },
                     "401": {
-                        "description": "Unauthorized - missing or invalid JWT",
+                        "description": "Unauthorized",
                         "schema": {
                             "type": "string"
                         }
                     },
                     "403": {
-                        "description": "Forbidden - authenticated user is not the book owner",
+                        "description": "Forbidden",
                         "schema": {
                             "type": "string"
                         }
@@ -286,7 +286,7 @@ const docTemplate = `{
                         "JwtAuth": []
                     }
                 ],
-                "description": "Delete the book with the given ID. Requires X-API-Key and JWT. Only the book creator (owner_id) can delete.",
+                "description": "Delete the book with the given ID",
                 "produces": [
                     "application/json"
                 ],
@@ -308,13 +308,13 @@ const docTemplate = `{
                         "description": "Successfully deleted book"
                     },
                     "401": {
-                        "description": "Unauthorized - missing or invalid JWT",
+                        "description": "Unauthorized",
                         "schema": {
                             "type": "string"
                         }
                     },
                     "403": {
-                        "description": "Forbidden - authenticated user is not the book owner",
+                        "description": "Forbidden",
                         "schema": {
                             "type": "string"
                         }
@@ -342,7 +342,7 @@ const docTemplate = `{
                         "JwtAuth": []
                     }
                 ],
-                "description": "Updates only fields present in the JSON body (at least one of title or author). Requires X-API-Key and JWT. Only the book creator (owner_id) can patch.",
+                "description": "Updates only fields present in the JSON body (at least one of title or author).",
                 "consumes": [
                     "application/json"
                 ],
@@ -367,7 +367,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.PatchBook"
+                            "$ref": "#/definitions/models.PatchBook"
                         }
                     }
                 ],
@@ -375,7 +375,7 @@ const docTemplate = `{
                     "200": {
                         "description": "Successfully updated book",
                         "schema": {
-                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.Book"
+                            "$ref": "#/definitions/models.Book"
                         }
                     },
                     "400": {
@@ -385,13 +385,13 @@ const docTemplate = `{
                         }
                     },
                     "401": {
-                        "description": "Unauthorized - missing or invalid JWT",
+                        "description": "Unauthorized",
                         "schema": {
                             "type": "string"
                         }
                     },
                     "403": {
-                        "description": "Forbidden - authenticated user is not the book owner",
+                        "description": "Forbidden",
                         "schema": {
                             "type": "string"
                         }
@@ -436,7 +436,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.LoginUser"
+                            "$ref": "#/definitions/models.LoginUser"
                         }
                     }
                 ],
@@ -444,7 +444,7 @@ const docTemplate = `{
                     "200": {
                         "description": "JWT in standard envelope",
                         "schema": {
-                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.LoginAPIResponse"
+                            "$ref": "#/definitions/models.LoginAPIResponse"
                         }
                     },
                     "400": {
@@ -493,7 +493,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.LoginUser"
+                            "$ref": "#/definitions/models.LoginUser"
                         }
                     }
                 ],
@@ -501,7 +501,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Registration message in standard envelope",
                         "schema": {
-                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.RegisterAPIResponse"
+                            "$ref": "#/definitions/models.RegisterAPIResponse"
                         }
                     },
                     "400": {
@@ -527,7 +527,7 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "golang-rest-api-template_pkg_models.Book": {
+        "models.Book": {
             "type": "object",
             "properties": {
                 "author": {
@@ -550,7 +550,7 @@ const docTemplate = `{
                 }
             }
         },
-        "golang-rest-api-template_pkg_models.CreateBook": {
+        "models.CreateBook": {
             "type": "object",
             "required": [
                 "author",
@@ -565,7 +565,7 @@ const docTemplate = `{
                 }
             }
         },
-        "golang-rest-api-template_pkg_models.HealthOKBody": {
+        "models.HealthOKBody": {
             "type": "object",
             "properties": {
                 "data": {
@@ -573,15 +573,15 @@ const docTemplate = `{
                 }
             }
         },
-        "golang-rest-api-template_pkg_models.LoginAPIResponse": {
+        "models.LoginAPIResponse": {
             "type": "object",
             "properties": {
                 "data": {
-                    "$ref": "#/definitions/golang-rest-api-template_pkg_models.LoginTokenBody"
+                    "$ref": "#/definitions/models.LoginTokenBody"
                 }
             }
         },
-        "golang-rest-api-template_pkg_models.LoginTokenBody": {
+        "models.LoginTokenBody": {
             "type": "object",
             "properties": {
                 "token": {
@@ -589,7 +589,7 @@ const docTemplate = `{
                 }
             }
         },
-        "golang-rest-api-template_pkg_models.LoginUser": {
+        "models.LoginUser": {
             "type": "object",
             "required": [
                 "password",
@@ -604,7 +604,7 @@ const docTemplate = `{
                 }
             }
         },
-        "golang-rest-api-template_pkg_models.PatchBook": {
+        "models.PatchBook": {
             "type": "object",
             "properties": {
                 "author": {
@@ -615,15 +615,15 @@ const docTemplate = `{
                 }
             }
         },
-        "golang-rest-api-template_pkg_models.RegisterAPIResponse": {
+        "models.RegisterAPIResponse": {
             "type": "object",
             "properties": {
                 "data": {
-                    "$ref": "#/definitions/golang-rest-api-template_pkg_models.RegisterSuccessBody"
+                    "$ref": "#/definitions/models.RegisterSuccessBody"
                 }
             }
         },
-        "golang-rest-api-template_pkg_models.RegisterSuccessBody": {
+        "models.RegisterSuccessBody": {
             "type": "object",
             "properties": {
                 "message": {
@@ -631,7 +631,7 @@ const docTemplate = `{
                 }
             }
         },
-        "golang-rest-api-template_pkg_models.ReplaceBook": {
+        "models.ReplaceBook": {
             "type": "object",
             "required": [
                 "author",
@@ -672,7 +672,7 @@ var SwaggerInfo = &swag.Spec{
 	BasePath:         "/api/v1",
 	Schemes:          []string{},
 	Title:            "golang-rest-api-template",
-	Description:      "Go/Gin REST API template: books CRUD, register/login, Redis-backed list cache, Postgres via GORM, Mongo access logs, rate limiting, and Swagger.",
+	Description:      "Go/Gin REST API template: books CRUD, register/login, Redis-backed list cache, Postgres via GORM, Mongo access logs, rate limiting, Swagger, and X-Request-ID tracing (every request carries a request ID in headers, error bodies, and structured logs).",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

@@ -11,7 +11,6 @@ import (
 
 	"golang-rest-api-template/pkg/cache"
 	"golang-rest-api-template/pkg/models"
-	"golang-rest-api-template/pkg/repository"
 
 	"github.com/go-redis/redis/v8"
 	"github.com/stretchr/testify/assert"
@@ -19,16 +18,12 @@ import (
 )
 
 type fakeBookStore struct {
-	listFn        func(offset, limit int) ([]models.Book, error)
-	createFn      func(book *models.Book) error
-	firstFn       func(id uint) (*models.Book, error)
-	firstOwnerFn  func(id, ownerID uint) (*models.Book, error)
-	updateFn      func(id uint, title, author string) (*models.Book, error)
-	updateOwnerFn func(id, ownerID uint, title, author string) (*models.Book, error)
-	patchFn       func(id uint, title, author *string) (*models.Book, error)
-	patchOwnerFn  func(id, ownerID uint, title, author *string) (*models.Book, error)
-	deleteFn      func(id uint) error
-	deleteOwnerFn func(id, ownerID uint) error
+	listFn   func(offset, limit int) ([]models.Book, error)
+	createFn func(book *models.Book) error
+	firstFn  func(id uint) (*models.Book, error)
+	updateFn func(id uint, title, author string) (*models.Book, error)
+	patchFn  func(id uint, title, author *string) (*models.Book, error)
+	deleteFn func(id uint) error
 }
 
 func (f *fakeBookStore) List(offset, limit int) ([]models.Book, error) {
@@ -52,23 +47,9 @@ func (f *fakeBookStore) FirstByID(id uint) (*models.Book, error) {
 	return nil, nil
 }
 
-func (f *fakeBookStore) FirstByIDAndOwner(id, ownerID uint) (*models.Book, error) {
-	if f.firstOwnerFn != nil {
-		return f.firstOwnerFn(id, ownerID)
-	}
-	return nil, nil
-}
-
 func (f *fakeBookStore) UpdateFields(id uint, title, author string) (*models.Book, error) {
 	if f.updateFn != nil {
 		return f.updateFn(id, title, author)
-	}
-	return nil, nil
-}
-
-func (f *fakeBookStore) UpdateFieldsByOwner(id, ownerID uint, title, author string) (*models.Book, error) {
-	if f.updateOwnerFn != nil {
-		return f.updateOwnerFn(id, ownerID, title, author)
 	}
 	return nil, nil
 }
@@ -80,23 +61,9 @@ func (f *fakeBookStore) PatchFields(id uint, title, author *string) (*models.Boo
 	return nil, nil
 }
 
-func (f *fakeBookStore) PatchFieldsByOwner(id, ownerID uint, title, author *string) (*models.Book, error) {
-	if f.patchOwnerFn != nil {
-		return f.patchOwnerFn(id, ownerID, title, author)
-	}
-	return nil, nil
-}
-
 func (f *fakeBookStore) DeleteByID(id uint) error {
 	if f.deleteFn != nil {
 		return f.deleteFn(id)
-	}
-	return nil
-}
-
-func (f *fakeBookStore) DeleteByIDAndOwner(id, ownerID uint) error {
-	if f.deleteOwnerFn != nil {
-		return f.deleteOwnerFn(id, ownerID)
 	}
 	return nil
 }
@@ -330,9 +297,11 @@ func TestReplaceBookBumpsGeneration(t *testing.T) {
 
 	updated := &models.Book{ID: 1, OwnerID: 5, Title: "n", Author: "m"}
 	store := &fakeBookStore{
-		updateOwnerFn: func(id, ownerID uint, title, author string) (*models.Book, error) {
+		firstFn: func(id uint) (*models.Book, error) {
+			return &models.Book{ID: 1, OwnerID: 5, Title: "o", Author: "o"}, nil
+		},
+		updateFn: func(id uint, title, author string) (*models.Book, error) {
 			assert.Equal(t, uint(1), id)
-			assert.Equal(t, uint(5), ownerID)
 			assert.Equal(t, "n", title)
 			assert.Equal(t, "m", author)
 			return updated, nil
@@ -353,9 +322,11 @@ func TestPatchBookBumpsGenerationTitleOnly(t *testing.T) {
 	newTitle := "patched"
 	out := &models.Book{ID: 2, OwnerID: 7, Title: newTitle, Author: "kept"}
 	store := &fakeBookStore{
-		patchOwnerFn: func(id, ownerID uint, title, author *string) (*models.Book, error) {
+		firstFn: func(id uint) (*models.Book, error) {
+			return &models.Book{ID: 2, OwnerID: 7, Title: "old", Author: "kept"}, nil
+		},
+		patchFn: func(id uint, title, author *string) (*models.Book, error) {
 			assert.Equal(t, uint(2), id)
-			assert.Equal(t, uint(7), ownerID)
 			assert.NotNil(t, title)
 			assert.Nil(t, author)
 			assert.Equal(t, newTitle, *title)
@@ -375,9 +346,11 @@ func TestDeleteBookBumpsGeneration(t *testing.T) {
 	mockRedis.EXPECT().Incr(gomock.Any(), BooksListCacheGenKey).Return(redis.NewIntResult(1, nil)).Times(1)
 
 	store := &fakeBookStore{
-		deleteOwnerFn: func(id, ownerID uint) error {
+		firstFn: func(id uint) (*models.Book, error) {
+			return &models.Book{ID: 9, OwnerID: 3}, nil
+		},
+		deleteFn: func(id uint) error {
 			assert.Equal(t, uint(9), id)
-			assert.Equal(t, uint(3), ownerID)
 			return nil
 		},
 	}
@@ -387,33 +360,33 @@ func TestDeleteBookBumpsGeneration(t *testing.T) {
 
 func TestReplaceBookWrongOwner(t *testing.T) {
 	store := &fakeBookStore{
-		updateOwnerFn: func(id, ownerID uint, title, author string) (*models.Book, error) {
-			return nil, repository.ErrBookNotOwned
+		firstFn: func(id uint) (*models.Book, error) {
+			return &models.Book{ID: 1, OwnerID: 1}, nil
 		},
 	}
 	svc := NewBookService(store, nil)
 	_, err := svc.ReplaceBook(context.Background(), 2, 1, "x", "y")
-	assert.ErrorIs(t, err, repository.ErrBookNotOwned)
+	assert.ErrorIs(t, err, ErrBookForbidden)
 }
 
 func TestPatchBookWrongOwner(t *testing.T) {
 	x := "t"
 	store := &fakeBookStore{
-		patchOwnerFn: func(id, ownerID uint, title, author *string) (*models.Book, error) {
-			return nil, repository.ErrBookNotOwned
+		firstFn: func(id uint) (*models.Book, error) {
+			return &models.Book{ID: 1, OwnerID: 1}, nil
 		},
 	}
 	svc := NewBookService(store, nil)
 	_, err := svc.PatchBook(context.Background(), 2, 1, &x, nil)
-	assert.ErrorIs(t, err, repository.ErrBookNotOwned)
+	assert.ErrorIs(t, err, ErrBookForbidden)
 }
 
 func TestDeleteBookWrongOwner(t *testing.T) {
 	store := &fakeBookStore{
-		deleteOwnerFn: func(id, ownerID uint) error {
-			return repository.ErrBookNotOwned
+		firstFn: func(id uint) (*models.Book, error) {
+			return &models.Book{ID: 1, OwnerID: 1}, nil
 		},
 	}
 	svc := NewBookService(store, nil)
-	assert.ErrorIs(t, svc.DeleteBook(context.Background(), 9, 1), repository.ErrBookNotOwned)
+	assert.ErrorIs(t, svc.DeleteBook(context.Background(), 9, 1), ErrBookForbidden)
 }

@@ -122,7 +122,14 @@ func (s *BookService) GetBook(_ context.Context, id uint) (*models.Book, error) 
 
 // ReplaceBook replaces title and author when actorID owns the book (PUT semantics).
 func (s *BookService) ReplaceBook(ctx context.Context, actorID, id uint, title, author string) (*models.Book, error) {
-	book, err := s.store.UpdateFieldsByOwner(id, actorID, title, author)
+	b, err := s.store.FirstByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if b.OwnerID != actorID {
+		return nil, ErrBookForbidden
+	}
+	book, err := s.store.UpdateFields(id, title, author)
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +139,14 @@ func (s *BookService) ReplaceBook(ctx context.Context, actorID, id uint, title, 
 
 // PatchBook applies a partial update for any non-nil title/author pointers (PATCH semantics).
 func (s *BookService) PatchBook(ctx context.Context, actorID, id uint, title, author *string) (*models.Book, error) {
-	book, err := s.store.PatchFieldsByOwner(id, actorID, title, author)
+	b, err := s.store.FirstByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if b.OwnerID != actorID {
+		return nil, ErrBookForbidden
+	}
+	book, err := s.store.PatchFields(id, title, author)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +156,14 @@ func (s *BookService) PatchBook(ctx context.Context, actorID, id uint, title, au
 
 // DeleteBook removes a book when actorID owns it, then bumps list cache generation.
 func (s *BookService) DeleteBook(ctx context.Context, actorID, id uint) error {
-	if err := s.store.DeleteByIDAndOwner(id, actorID); err != nil {
+	b, err := s.store.FirstByID(id)
+	if err != nil {
+		return err
+	}
+	if b.OwnerID != actorID {
+		return ErrBookForbidden
+	}
+	if err := s.store.DeleteByID(id); err != nil {
 		return err
 	}
 	s.bumpListCacheGeneration(ctx)

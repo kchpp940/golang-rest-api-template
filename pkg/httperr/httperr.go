@@ -1,26 +1,32 @@
 package httperr
 
-import "github.com/gin-gonic/gin"
+import (
+	"golang-rest-api-template/pkg/requestid"
 
-// ErrorBody is the standard JSON error envelope for this API: {"error":"..."}.
+	"github.com/gin-gonic/gin"
+)
+
 type ErrorBody struct {
-	Error string `json:"error"`
+	Error     string `json:"error"`
+	RequestID string `json:"request_id,omitempty"`
 }
 
-// Write responds with a JSON error body and the given HTTP status. The caller
-// should return immediately after (handlers do not abort the Gin chain).
 func Write(c *gin.Context, status int, message string) {
 	if c == nil {
 		return
 	}
-	c.JSON(status, ErrorBody{Error: message})
+	c.JSON(status, ErrorBody{
+		Error:     message,
+		RequestID: requestid.GetFromGin(c),
+	})
 }
 
-// Abort responds with a JSON error body, sets the HTTP status, and aborts
-// the Gin chain so no later handlers run. Use in middleware.
 func Abort(c *gin.Context, status int, message string) {
 	if c == nil {
 		return
 	}
-	c.AbortWithStatusJSON(status, ErrorBody{Error: message})
+	c.AbortWithStatusJSON(status, ErrorBody{
+		Error:     message,
+		RequestID: requestid.GetFromGin(c),
+	})
 }

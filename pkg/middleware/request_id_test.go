@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"golang-rest-api-template/pkg/requestid"
+
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 )
@@ -26,7 +28,7 @@ func TestRequestIDGenerated(t *testing.T) {
 	r.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusOK, w.Code)
-	requestID := w.Header().Get(RequestIDHeader)
+	requestID := w.Header().Get(requestid.Header)
 	assert.NotEmpty(t, requestID)
 
 	var body map[string]string
@@ -47,12 +49,12 @@ func TestRequestIDPreserved(t *testing.T) {
 	})
 
 	req := httptest.NewRequest(http.MethodGet, "/test", nil)
-	req.Header.Set(RequestIDHeader, "req-123")
+	req.Header.Set(requestid.Header, "req-123")
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, "req-123", w.Header().Get(RequestIDHeader))
+	assert.Equal(t, "req-123", w.Header().Get(requestid.Header))
 
 	var body map[string]string
 	assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))

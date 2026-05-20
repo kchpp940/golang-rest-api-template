@@ -193,36 +193,34 @@ http://localhost:8001/swagger/index.html
 - `POST /api/v1/register`: Register a new user.
 - `GET /swagger/*`: Swagger UI (no `X-API-Key`).
 
-### Ownership and Permissions
-
-Book resources are **bound to their creator** via `owner_id` (set from the authenticated JWT subject at creation time). Mutations enforce ownership at the database query level (`WHERE id = ? AND owner_id = ?`):
-
-| Operation | Auth Required | Permission |
-|-----------|---------------|------------|
-| `POST /api/v1/books` | JWT + API key | Any authenticated user can create |
-| `PUT /api/v1/books/:id` | JWT + API key | Only the book owner (`owner_id` matches JWT user) |
-| `PATCH /api/v1/books/:id` | JWT + API key | Only the book owner |
-| `DELETE /api/v1/books/:id` | JWT + API key | Only the book owner |
-| `GET /api/v1/books` | API key only | Public read (all books visible) |
-| `GET /api/v1/books/:id` | API key only | Public read (single book by ID) |
-
-### Error Semantics
-
-Book mutation endpoints return these status codes:
-
-| Status | Condition |
-|--------|-----------|
-| **401 Unauthorized** | Missing or invalid JWT bearer token (no authenticated user context) |
-| **403 Forbidden** | Authenticated user is not the book's owner (`owner_id` mismatch) |
-| **404 Not Found** | Book ID does not exist in the database |
-
-The server cannot distinguish "book not found" from "not the owner" via a single SQL query for updates/deletes; if the book exists but the caller is not the owner, the response is **403**; if the book does not exist at all, the response is **404**.
-
 ### JSON responses
 
 Successful `/api/v1` JSON responses use a single envelope: **`{"data": ...}`** (implemented in `pkg/httpresp`). Examples: `GET /api/v1/` returns `{"data":"ok"}`; book list and book CRUD return the resource or collection inside `data`; `POST /api/v1/login` returns `{"data":{"token":"<jwt>"}}`; `POST /api/v1/register` returns `{"data":{"message":"Registration successful"}}`.
 
-Error responses use **`{"error":"..."}`** (`pkg/httperr`). RFC 7807-style problem details are not used yet.
+Error responses use **`{"error":"...","request_id":"..."}`** (`pkg/httperr`). The `request_id` field is the same value returned in the `X-Request-ID` response header, enabling correlation across the full request lifecycle. RFC 7807-style problem details are not used yet.
+
+### Request tracing
+
+Every incoming HTTP request is assigned a **stable request ID** (UUID v4 format) in the `X-Request-ID` HTTP header. The ID is generated automatically if the client does not send one; when a client **does** send `X-Request-ID`, that value is preserved and echoed back.
+
+The request ID is propagated to four destinations so you can correlate logs, error responses, and downstream calls:
+
+| Destination | Where | How |
+| ----------- | ----- | --- |
+| **Response header** | `X-Request-ID` | Set by `middleware.RequestID()` in `pkg/middleware/request_id.go` |
+| **Error response body** | Field `request_id` in JSON `{"error":"...","request_id":"..."}` | Injected by `pkg/httperr/httperr.go` (`Write` / `Abort`) |
+| **Structured access log** | Field `request_id` in Zap JSON logs and MongoDB access-log documents | Injected by `middleware.Logger()` in `pkg/middleware/logger.go` |
+| **Request context** | `context.Context` and `gin.Context` | Available via `middleware.GetRequestID(c)` and `middleware.GetRequestIDFromContext(ctx)` for downstream services and gRPC calls |
+
+**Example — passing your own ID for cross-service correlation:**
+
+```bash
+curl -H "X-Request-ID: trace-acme-7f3a9b2c" \
+     -H "X-API-Key: <YOUR_API_KEY>" \
+     http://localhost:8001/api/v1/books
+```
+
+The response will include `X-Request-ID: trace-acme-7f3a9b2c` in the headers, and any error body will contain the same ID in the `request_id` field.
 
 ### Authentication
 

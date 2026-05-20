@@ -150,16 +150,16 @@ func (h *bookHandler) FindBooks(c *gin.Context) {
 
 // CreateBook godoc
 // @Summary Create a new book
-// @Description Create a new book bound to the authenticated user. Requires X-API-Key and a valid JWT bearer token. The book owner_id is set from the JWT subject.
+// @Description Create a new book with the given input data
 // @Tags books
 // @Security ApiKeyAuth
 // @Security JwtAuth
 // @Accept  json
 // @Produce  json
 // @Param   input     body   models.CreateBook   true   "Create book object"
-// @Success 201 {object} models.Book "Successfully created book (owner_id matches JWT user)"
+// @Success 201 {object} models.Book "Successfully created book"
 // @Failure 400 {string} string "Bad Request"
-// @Failure 401 {string} string "Unauthorized - missing or invalid JWT"
+// @Failure 401 {string} string "Unauthorized"
 // @Failure 500 {string} string "Internal Server Error"
 // @Router /books [post]
 func (h *bookHandler) CreateBook(c *gin.Context) {
@@ -210,7 +210,7 @@ func (h *bookHandler) FindBook(c *gin.Context) {
 
 // UpdateBook godoc
 // @Summary Replace a book by ID (PUT)
-// @Description Replaces both title and author. Requires X-API-Key and JWT. Only the book creator (owner_id) can update. Use PATCH for partial updates.
+// @Description Replaces both title and author. Use PATCH for partial updates.
 // @Tags books
 // @Security ApiKeyAuth
 // @Security JwtAuth
@@ -220,8 +220,8 @@ func (h *bookHandler) FindBook(c *gin.Context) {
 // @Param input body models.ReplaceBook true "Full book fields"
 // @Success 200 {object} models.Book "Successfully updated book"
 // @Failure 400 {string} string "Bad Request"
-// @Failure 401 {string} string "Unauthorized - missing or invalid JWT"
-// @Failure 403 {string} string "Forbidden - authenticated user is not the book owner"
+// @Failure 401 {string} string "Unauthorized"
+// @Failure 403 {string} string "Forbidden"
 // @Failure 404 {string} string "book not found"
 // @Failure 500 {string} string "Internal Server Error"
 // @Router /books/{id} [put]
@@ -246,7 +246,7 @@ func (h *bookHandler) UpdateBook(c *gin.Context) {
 			httperr.Write(c, http.StatusNotFound, "book not found")
 			return
 		}
-		if errors.Is(err, repository.ErrBookNotOwned) {
+		if errors.Is(err, service.ErrBookForbidden) {
 			httperr.Write(c, http.StatusForbidden, "forbidden")
 			return
 		}
@@ -258,7 +258,7 @@ func (h *bookHandler) UpdateBook(c *gin.Context) {
 
 // PatchBook godoc
 // @Summary Partially update a book by ID (PATCH)
-// @Description Updates only fields present in the JSON body (at least one of title or author). Requires X-API-Key and JWT. Only the book creator (owner_id) can patch.
+// @Description Updates only fields present in the JSON body (at least one of title or author).
 // @Tags books
 // @Security ApiKeyAuth
 // @Security JwtAuth
@@ -268,8 +268,8 @@ func (h *bookHandler) UpdateBook(c *gin.Context) {
 // @Param input body models.PatchBook true "Fields to change"
 // @Success 200 {object} models.Book "Successfully updated book"
 // @Failure 400 {string} string "Bad Request"
-// @Failure 401 {string} string "Unauthorized - missing or invalid JWT"
-// @Failure 403 {string} string "Forbidden - authenticated user is not the book owner"
+// @Failure 401 {string} string "Unauthorized"
+// @Failure 403 {string} string "Forbidden"
 // @Failure 404 {string} string "book not found"
 // @Failure 500 {string} string "Internal Server Error"
 // @Router /books/{id} [patch]
@@ -298,7 +298,7 @@ func (h *bookHandler) PatchBook(c *gin.Context) {
 			httperr.Write(c, http.StatusNotFound, "book not found")
 			return
 		}
-		if errors.Is(err, repository.ErrBookNotOwned) {
+		if errors.Is(err, service.ErrBookForbidden) {
 			httperr.Write(c, http.StatusForbidden, "forbidden")
 			return
 		}
@@ -310,15 +310,15 @@ func (h *bookHandler) PatchBook(c *gin.Context) {
 
 // DeleteBook godoc
 // @Summary Delete a book by ID
-// @Description Delete the book with the given ID. Requires X-API-Key and JWT. Only the book creator (owner_id) can delete.
+// @Description Delete the book with the given ID
 // @Tags books
 // @Security ApiKeyAuth
 // @Security JwtAuth
 // @Produce json
 // @Param id path string true "Book ID"
 // @Success 204 "Successfully deleted book"
-// @Failure 401 {string} string "Unauthorized - missing or invalid JWT"
-// @Failure 403 {string} string "Forbidden - authenticated user is not the book owner"
+// @Failure 401 {string} string "Unauthorized"
+// @Failure 403 {string} string "Forbidden"
 // @Failure 404 {string} string "book not found"
 // @Failure 500 {string} string "Internal Server Error"
 // @Router /books/{id} [delete]
@@ -337,7 +337,7 @@ func (h *bookHandler) DeleteBook(c *gin.Context) {
 			httperr.Write(c, http.StatusNotFound, "book not found")
 			return
 		}
-		if errors.Is(err, repository.ErrBookNotOwned) {
+		if errors.Is(err, service.ErrBookForbidden) {
 			httperr.Write(c, http.StatusForbidden, "forbidden")
 			return
 		}
