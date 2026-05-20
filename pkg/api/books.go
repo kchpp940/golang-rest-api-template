@@ -288,12 +288,20 @@ func (h *bookHandler) PatchBook(c *gin.Context) {
 		httperr.Write(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	if input.Title == nil && input.Author == nil {
-		httperr.Write(c, http.StatusBadRequest, "at least one of title or author is required")
-		return
-	}
 	book, err := h.svc.PatchBook(c.Request.Context(), actorID, id, input.Title, input.Author)
 	if err != nil {
+		if errors.Is(err, service.ErrPatchNoFields) {
+			httperr.Write(c, http.StatusBadRequest, "at least one of title or author is required")
+			return
+		}
+		if errors.Is(err, service.ErrPatchTitleBlank) {
+			httperr.Write(c, http.StatusBadRequest, "title cannot be blank")
+			return
+		}
+		if errors.Is(err, service.ErrPatchAuthorBlank) {
+			httperr.Write(c, http.StatusBadRequest, "author cannot be blank")
+			return
+		}
 		if repository.IsBookNotFound(err) {
 			httperr.Write(c, http.StatusNotFound, "book not found")
 			return

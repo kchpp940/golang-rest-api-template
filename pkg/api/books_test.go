@@ -461,6 +461,66 @@ func TestPatchBookTitleOnly(t *testing.T) {
 	assert.Equal(t, "same", resp.Data.Author)
 }
 
+func TestPatchBookRejectsEmptyTitle(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	h := NewBookHandler(repository.NewMockBookPersistence(ctrl), nil)
+	gin.SetMode(gin.TestMode)
+	r := gin.Default()
+	r.PATCH("/book/:id", withBookActor(1), h.PatchBook)
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPatch, "/book/1", bytes.NewBufferString(`{"title":""}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Contains(t, w.Body.String(), "title cannot be blank")
+}
+
+func TestPatchBookRejectsWhitespaceTitle(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	h := NewBookHandler(repository.NewMockBookPersistence(ctrl), nil)
+	gin.SetMode(gin.TestMode)
+	r := gin.Default()
+	r.PATCH("/book/:id", withBookActor(1), h.PatchBook)
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPatch, "/book/1", bytes.NewBufferString(`{"title":"   "}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Contains(t, w.Body.String(), "title cannot be blank")
+}
+
+func TestPatchBookRejectsEmptyAuthor(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	h := NewBookHandler(repository.NewMockBookPersistence(ctrl), nil)
+	gin.SetMode(gin.TestMode)
+	r := gin.Default()
+	r.PATCH("/book/:id", withBookActor(1), h.PatchBook)
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPatch, "/book/1", bytes.NewBufferString(`{"author":""}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Contains(t, w.Body.String(), "author cannot be blank")
+}
+
+func TestPatchBookRejectsEmptyTitleWithValidAuthor(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	h := NewBookHandler(repository.NewMockBookPersistence(ctrl), nil)
+	gin.SetMode(gin.TestMode)
+	r := gin.Default()
+	r.PATCH("/book/:id", withBookActor(1), h.PatchBook)
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPatch, "/book/1", bytes.NewBufferString(`{"title":"","author":"valid"}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Contains(t, w.Body.String(), "title cannot be blank")
+}
+
 func TestFindBooksDatabaseError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()

@@ -50,6 +50,8 @@ func (s *GormBookStore) UpdateFields(id uint, title, author string) (*models.Boo
 }
 
 // PatchFields updates only non-nil pointer fields (partial update).
+// Callers (service layer) MUST ensure at least one field is non-nil; this
+// method does not enforce request-level semantics.
 func (s *GormBookStore) PatchFields(id uint, title, author *string) (*models.Book, error) {
 	book, err := s.FirstByID(id)
 	if err != nil {
@@ -62,17 +64,16 @@ func (s *GormBookStore) PatchFields(id uint, title, author *string) (*models.Boo
 	if author != nil {
 		updates["author"] = *author
 	}
-	if len(updates) == 0 {
-		return book, nil
-	}
-	if err := s.db.Model(book).Updates(updates).Error; err != nil {
-		return nil, err
-	}
-	if title != nil {
-		book.Title = *title
-	}
-	if author != nil {
-		book.Author = *author
+	if len(updates) > 0 {
+		if err := s.db.Model(book).Updates(updates).Error; err != nil {
+			return nil, err
+		}
+		if title != nil {
+			book.Title = *title
+		}
+		if author != nil {
+			book.Author = *author
+		}
 	}
 	return book, nil
 }

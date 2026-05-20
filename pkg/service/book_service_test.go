@@ -381,6 +381,71 @@ func TestPatchBookWrongOwner(t *testing.T) {
 	assert.ErrorIs(t, err, ErrBookForbidden)
 }
 
+func TestCleanPatchInputNoFields(t *testing.T) {
+	_, err := cleanPatchInput(nil, nil)
+	assert.ErrorIs(t, err, ErrPatchNoFields)
+}
+
+func TestCleanPatchInputEmptyTitle(t *testing.T) {
+	empty := ""
+	_, err := cleanPatchInput(&empty, nil)
+	assert.ErrorIs(t, err, ErrPatchTitleBlank)
+}
+
+func TestCleanPatchInputWhitespaceTitle(t *testing.T) {
+	ws := "   "
+	_, err := cleanPatchInput(&ws, nil)
+	assert.ErrorIs(t, err, ErrPatchTitleBlank)
+}
+
+func TestCleanPatchInputEmptyAuthor(t *testing.T) {
+	empty := ""
+	_, err := cleanPatchInput(nil, &empty)
+	assert.ErrorIs(t, err, ErrPatchAuthorBlank)
+}
+
+func TestCleanPatchInputWhitespaceAuthor(t *testing.T) {
+	ws := "\t\n "
+	_, err := cleanPatchInput(nil, &ws)
+	assert.ErrorIs(t, err, ErrPatchAuthorBlank)
+}
+
+func TestCleanPatchInputTrimsValues(t *testing.T) {
+	title := "  Go  "
+	author := "\nRob Pike\t"
+	fields, err := cleanPatchInput(&title, &author)
+	assert.NoError(t, err)
+	assert.NotNil(t, fields.Title)
+	assert.Equal(t, "Go", *fields.Title)
+	assert.NotNil(t, fields.Author)
+	assert.Equal(t, "Rob Pike", *fields.Author)
+}
+
+func TestCleanPatchInputTitleOnly(t *testing.T) {
+	title := "Hello"
+	fields, err := cleanPatchInput(&title, nil)
+	assert.NoError(t, err)
+	assert.NotNil(t, fields.Title)
+	assert.Equal(t, "Hello", *fields.Title)
+	assert.Nil(t, fields.Author)
+}
+
+func TestCleanPatchInputAuthorOnly(t *testing.T) {
+	author := "World"
+	fields, err := cleanPatchInput(nil, &author)
+	assert.NoError(t, err)
+	assert.Nil(t, fields.Title)
+	assert.NotNil(t, fields.Author)
+	assert.Equal(t, "World", *fields.Author)
+}
+
+func TestCleanPatchInputEmptyTitleWithValidAuthor(t *testing.T) {
+	empty := ""
+	author := "valid"
+	_, err := cleanPatchInput(&empty, &author)
+	assert.ErrorIs(t, err, ErrPatchTitleBlank)
+}
+
 func TestDeleteBookWrongOwner(t *testing.T) {
 	store := &fakeBookStore{
 		firstFn: func(id uint) (*models.Book, error) {

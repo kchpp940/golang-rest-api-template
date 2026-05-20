@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"golang-rest-api-template/pkg/cache"
@@ -24,6 +25,9 @@ var (
 	ErrListBooksRedis     = errors.New("service: list books redis set")
 	ErrListBooksUnmarshal = errors.New("service: list books cache unmarshal")
 	ErrBookForbidden      = errors.New("service: book forbidden")
+	ErrPatchNoFields      = errors.New("service: patch requires at least one field")
+	ErrPatchTitleBlank    = errors.New("service: patch title cannot be blank")
+	ErrPatchAuthorBlank   = errors.New("service: patch author cannot be blank")
 )
 
 // BooksListDataCacheKey is the Redis key for a cached books list page (tests and docs).
@@ -137,8 +141,41 @@ func (s *BookService) ReplaceBook(ctx context.Context, actorID, id uint, title, 
 	return book, nil
 }
 
+type bookPatchFields struct {
+	Title  *string
+	Author *string
+}
+
+// cleanPatchInput validates and trims patch input fields, returning cleaned values
+// or a sentinel error. Repository only receives the non-nil, non-blank results.
+func cleanPatchInput(title, author *string) (*bookPatchFields, error) {
+	if title == nil && author == nil {
+		return nil, ErrPatchNoFields
+	}
+	out := &bookPatchFields{}
+	if title != nil {
+		t := strings.TrimSpace(*title)
+		if t == "" {
+			return nil, ErrPatchTitleBlank
+		}
+		out.Title = &t
+	}
+	if author != nil {
+		a := strings.TrimSpace(*author)
+		if a == "" {
+			return nil, ErrPatchAuthorBlank
+		}
+		out.Author = &a
+	}
+	return out, nil
+}
+
 // PatchBook applies a partial update for any non-nil title/author pointers (PATCH semantics).
 func (s *BookService) PatchBook(ctx context.Context, actorID, id uint, title, author *string) (*models.Book, error) {
+	fields, err := cleanPatchInput(title, author)
+	if err != nil {
+		return nil, err
+	}
 	b, err := s.store.FirstByID(id)
 	if err != nil {
 		return nil, err
@@ -146,7 +183,7 @@ func (s *BookService) PatchBook(ctx context.Context, actorID, id uint, title, au
 	if b.OwnerID != actorID {
 		return nil, ErrBookForbidden
 	}
-	book, err := s.store.PatchFields(id, title, author)
+	book, err := s.store.PatchFields(id, fields.Title, fields.Author)
 	if err != nil {
 		return nil, err
 	}
