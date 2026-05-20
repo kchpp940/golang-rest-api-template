@@ -73,9 +73,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("redis: %v", err)
 	}
-	db, err := database.NewDatabase()
-	if err != nil {
-		log.Fatalf("database: %v", err)
+	db := database.NewDatabase()
+	if db == nil {
+		log.Fatal("database: could not connect or migrate (see logs above)")
 	}
 	mongo, err := database.SetupMongoDB()
 	if err != nil {

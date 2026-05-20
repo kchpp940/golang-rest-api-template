@@ -40,22 +40,6 @@ func TestGetenvPositiveDuration(t *testing.T) {
 	assert.Equal(t, 5*time.Second, getenvPositiveDuration("DATABASE_TEST_GETENV_DUR", 5*time.Second))
 }
 
-func TestNewDatabaseMissingRequiredEnv(t *testing.T) {
-	originalSleep := sleep
-	sleep = func(time.Duration) {}
-	defer func() { sleep = originalSleep }()
-
-	t.Setenv("POSTGRES_HOST", "127.0.0.1")
-	t.Setenv("POSTGRES_DB", "test_db")
-	t.Setenv("POSTGRES_USER", "test_user")
-	t.Setenv("POSTGRES_PASSWORD", "test_pass")
-
-	db, err := NewDatabase()
-	assert.Nil(t, db, "NewDatabase should return nil db when POSTGRES_PORT is missing")
-	assert.Error(t, err, "NewDatabase should return an error when POSTGRES_PORT is missing")
-	assert.Contains(t, err.Error(), "missing required PostgreSQL environment variables")
-}
-
 func TestNewDatabaseInvalidPostgresEnv(t *testing.T) {
 	originalSleep := sleep
 	sleep = func(time.Duration) {}
@@ -67,7 +51,6 @@ func TestNewDatabaseInvalidPostgresEnv(t *testing.T) {
 	t.Setenv("POSTGRES_PASSWORD", "invalid_pass")
 	t.Setenv("POSTGRES_PORT", "1")
 
-	db, err := NewDatabase()
+	db := NewDatabase()
 	assert.Nil(t, db)
-	assert.Error(t, err)
 }

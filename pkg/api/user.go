@@ -53,6 +53,8 @@ func (h *userHandler) LoginHandler(c *gin.Context) {
 	token, err := h.svc.Login(c.Request.Context(), incoming.Username, incoming.Password)
 	if err != nil {
 		switch {
+		case errors.Is(err, service.ErrEmptyUsername):
+			httperr.Write(c, http.StatusBadRequest, "Username must not be empty")
 		case errors.Is(err, service.ErrInvalidLogin):
 			httperr.Write(c, http.StatusUnauthorized, "Invalid username or password")
 		case errors.Is(err, service.ErrLoginDB), errors.Is(err, service.ErrTokenGenerate):
@@ -87,6 +89,8 @@ func (h *userHandler) RegisterHandler(c *gin.Context) {
 	}
 	if err := h.svc.Register(c.Request.Context(), user.Username, user.Password); err != nil {
 		switch {
+		case errors.Is(err, service.ErrEmptyUsername):
+			httperr.Write(c, http.StatusBadRequest, "Username must not be empty")
 		case errors.Is(err, service.ErrRegisterConflict):
 			httperr.Write(c, http.StatusConflict, "username already taken")
 		case errors.Is(err, service.ErrRegisterHash), errors.Is(err, service.ErrRegisterSave):

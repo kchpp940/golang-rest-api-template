@@ -120,21 +120,13 @@ cd golang-rest-api-template
 
 3. Copy [`.env.example`](./.env.example) to `.env` and set secrets (at least `JWT_SECRET_KEY` and `API_SECRET_KEY`, each **32 bytes or longer**; use `go run ./scripts/generate_key.go` twice). Docker Compose reads this file for `${JWT_SECRET_KEY}` and `${API_SECRET_KEY}` interpolation.
 
-4. Run with Docker Compose (all services in containers):
+4. Build and run the Docker containers
 
 ```bash
 make up
 ```
 
-This uses POSTGRES_HOST=dockerPostgres and POSTGRES_PORT=5432 (container-internal).
-
-Or run the API locally against Docker-hosted databases:
-
-```bash
-make run-local
-```
-
-The Makefile forces POSTGRES_HOST=localhost and POSTGRES_PORT=5435 (the host-mapped port) for this target.
+Please refer to the [Makefile](./Makefile) if you need to build in the local environment. The `run-local` target also requires a populated `.env` for those two variables.
 
 ### Environment Variables
 
@@ -144,11 +136,11 @@ Names below match `os.Getenv` usage in this repository:
 
 | Variable | Purpose |
 | -------- | ------- |
-| `POSTGRES_HOST` | PostgreSQL hostname — **required**. Compose: `dockerPostgres`, local: `localhost` (Makefile overrides for `make run-local`) |
-| `POSTGRES_DB` | Database name — **required** |
-| `POSTGRES_USER` | Database user — **required** |
-| `POSTGRES_PASSWORD` | Database password — **required** |
-| `POSTGRES_PORT` | PostgreSQL port — **required**. Compose uses `5432`, `make run-local` forces `5435`, direct binary run must set it in `.env` |
+| `POSTGRES_HOST` | PostgreSQL hostname (e.g. `localhost` locally, service name in Compose) |
+| `POSTGRES_DB` | Database name |
+| `POSTGRES_USER` | Database user |
+| `POSTGRES_PASSWORD` | Database password |
+| `POSTGRES_PORT` | PostgreSQL port |
 | `REDIS_ADDR` | Optional full `host:port` for Redis; when set, overrides `REDIS_HOST` / `REDIS_PORT` (`pkg/cache/cache.go`) |
 | `REDIS_HOST` | Redis hostname when `REDIS_ADDR` is unset (default `127.0.0.1`) |
 | `REDIS_PORT` | Redis TCP port when `REDIS_ADDR` is unset (default `6379`) |
