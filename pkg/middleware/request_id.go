@@ -6,10 +6,14 @@ import (
 	"encoding/hex"
 	"strings"
 
-	"golang-rest-api-template/pkg/requestid"
-
 	"github.com/gin-gonic/gin"
 )
+
+const RequestIDHeader = "X-Request-Id"
+
+const requestIDGinKey = "request_id"
+
+type requestIDContextKey struct{}
 
 func newRequestID() string {
 	var b [16]byte
@@ -18,6 +22,7 @@ func newRequestID() string {
 		return ""
 	}
 
+	// Set version (4) and variant (10)
 	b[6] = (b[6] & 0x0f) | 0x40
 	b[8] = (b[8] & 0x3f) | 0x80
 
@@ -34,9 +39,10 @@ func newRequestID() string {
 	return string(buf)
 }
 
+// RequestID ensures every request has a stable request id.
 func RequestID() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		requestID := strings.TrimSpace(c.GetHeader(requestid.Header))
+		requestID := strings.TrimSpace(c.GetHeader(RequestIDHeader))
 		if requestID == "" {
 			requestID = newRequestID()
 		}
@@ -45,18 +51,36 @@ func RequestID() gin.HandlerFunc {
 			requestID = "unknown"
 		}
 
-		c.Set(requestid.GinKey, requestID)
-		c.Header(requestid.Header, requestID)
-		c.Request = c.Request.WithContext(requestid.WithContext(c.Request.Context(), requestID))
+		c.Set(requestIDGinKey, requestID)
+		c.Header(RequestIDHeader, requestID)
+		c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), requestIDContextKey{}, requestID))
 
 		c.Next()
 	}
 }
 
+// GetRequestID returns the request id stored in gin context.
 func GetRequestID(c *gin.Context) string {
-	return requestid.GetFromGin(c)
+	if c == nil {
+		return ""
+	}
+	if value, ok := c.Get(requestIDGinKey); ok {
+		if requestID, ok := value.(string); ok {
+			return requestID
+		}
+	}
+	return ""
 }
 
+// GetRequestIDFromContext reads the request id from context.
 func GetRequestIDFromContext(ctx context.Context) string {
-	return requestid.GetFromContext(ctx)
+	if ctx == nil {
+		return ""
+	}
+	if value := ctx.Value(requestIDContextKey{}); value != nil {
+		if requestID, ok := value.(string); ok {
+			return requestID
+		}
+	}
+	return ""
 }

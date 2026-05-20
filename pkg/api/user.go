@@ -1,10 +1,6 @@
 package api
 
 import (
-	"errors"
-	"net/http"
-
-	"golang-rest-api-template/pkg/httperr"
 	"golang-rest-api-template/pkg/httpresp"
 	"golang-rest-api-template/pkg/models"
 	"golang-rest-api-template/pkg/repository"
@@ -45,21 +41,13 @@ func NewUserHandler(store repository.UserPersistence) *userHandler {
 // @Failure 500 {string} string "Internal Server Error"
 // @Router /login [post]
 func (h *userHandler) LoginHandler(c *gin.Context) {
-	var incoming models.LoginUser
-	if err := c.ShouldBindJSON(&incoming); err != nil {
-		httperr.Write(c, http.StatusBadRequest, err.Error())
+	incoming, ok := MustBindJSON[models.LoginUser](c)
+	if !ok {
 		return
 	}
 	token, err := h.svc.Login(c.Request.Context(), incoming.Username, incoming.Password)
 	if err != nil {
-		switch {
-		case errors.Is(err, service.ErrInvalidLogin):
-			httperr.Write(c, http.StatusUnauthorized, "Invalid username or password")
-		case errors.Is(err, service.ErrLoginDB), errors.Is(err, service.ErrTokenGenerate):
-			httperr.Write(c, http.StatusInternalServerError, "Internal Server Error")
-		default:
-			httperr.Write(c, http.StatusInternalServerError, "Internal Server Error")
-		}
+		writeLoginError(c, err)
 		return
 	}
 	httpresp.OK(c, models.LoginTokenBody{Token: token})
@@ -80,20 +68,12 @@ func (h *userHandler) LoginHandler(c *gin.Context) {
 // @Failure 500 {string} string "Internal Server Error"
 // @Router /register [post]
 func (h *userHandler) RegisterHandler(c *gin.Context) {
-	var user models.LoginUser
-	if err := c.ShouldBindJSON(&user); err != nil {
-		httperr.Write(c, http.StatusBadRequest, err.Error())
+	user, ok := MustBindJSON[models.LoginUser](c)
+	if !ok {
 		return
 	}
 	if err := h.svc.Register(c.Request.Context(), user.Username, user.Password); err != nil {
-		switch {
-		case errors.Is(err, service.ErrRegisterConflict):
-			httperr.Write(c, http.StatusConflict, "username already taken")
-		case errors.Is(err, service.ErrRegisterHash), errors.Is(err, service.ErrRegisterSave):
-			httperr.Write(c, http.StatusInternalServerError, "Could not save user")
-		default:
-			httperr.Write(c, http.StatusInternalServerError, "Could not save user")
-		}
+		writeRegisterError(c, err)
 		return
 	}
 	httpresp.Created(c, models.RegisterSuccessBody{Message: "Registration successful"})

@@ -20,7 +20,7 @@ import (
 
 // @title           golang-rest-api-template
 // @version         1.0
-// @description     Go/Gin REST API template: books CRUD, register/login, Redis-backed list cache, Postgres via GORM, Mongo access logs, rate limiting, Swagger, and X-Request-ID tracing (every request carries a request ID in headers, error bodies, and structured logs).
+// @description     Go/Gin REST API template: books CRUD, register/login, Redis-backed list cache, Postgres via GORM, Mongo access logs, rate limiting, and Swagger.
 // @termsOfService  http://swagger.io/terms/
 
 // @contact.name   API Support

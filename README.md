@@ -197,30 +197,7 @@ http://localhost:8001/swagger/index.html
 
 Successful `/api/v1` JSON responses use a single envelope: **`{"data": ...}`** (implemented in `pkg/httpresp`). Examples: `GET /api/v1/` returns `{"data":"ok"}`; book list and book CRUD return the resource or collection inside `data`; `POST /api/v1/login` returns `{"data":{"token":"<jwt>"}}`; `POST /api/v1/register` returns `{"data":{"message":"Registration successful"}}`.
 
-Error responses use **`{"error":"...","request_id":"..."}`** (`pkg/httperr`). The `request_id` field is the same value returned in the `X-Request-ID` response header, enabling correlation across the full request lifecycle. RFC 7807-style problem details are not used yet.
-
-### Request tracing
-
-Every incoming HTTP request is assigned a **stable request ID** (UUID v4 format) in the `X-Request-ID` HTTP header. The ID is generated automatically if the client does not send one; when a client **does** send `X-Request-ID`, that value is preserved and echoed back.
-
-The request ID is propagated to four destinations so you can correlate logs, error responses, and downstream calls:
-
-| Destination | Where | How |
-| ----------- | ----- | --- |
-| **Response header** | `X-Request-ID` | Set by `middleware.RequestID()` in `pkg/middleware/request_id.go` |
-| **Error response body** | Field `request_id` in JSON `{"error":"...","request_id":"..."}` | Injected by `pkg/httperr/httperr.go` (`Write` / `Abort`) |
-| **Structured access log** | Field `request_id` in Zap JSON logs and MongoDB access-log documents | Injected by `middleware.Logger()` in `pkg/middleware/logger.go` |
-| **Request context** | `context.Context` and `gin.Context` | Available via `middleware.GetRequestID(c)` and `middleware.GetRequestIDFromContext(ctx)` for downstream services and gRPC calls |
-
-**Example — passing your own ID for cross-service correlation:**
-
-```bash
-curl -H "X-Request-ID: trace-acme-7f3a9b2c" \
-     -H "X-API-Key: <YOUR_API_KEY>" \
-     http://localhost:8001/api/v1/books
-```
-
-The response will include `X-Request-ID: trace-acme-7f3a9b2c` in the headers, and any error body will contain the same ID in the `request_id` field.
+Error responses use **`{"error":"..."}`** (`pkg/httperr`). RFC 7807-style problem details are not used yet.
 
 ### Authentication
 
