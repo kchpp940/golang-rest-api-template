@@ -1,19 +1,48 @@
-# Pin swag to the same version as Dockerfile (github.com/swaggo/swag/cmd/swag@v1.16.4).
-setup:
-	go install github.com/swaggo/swag/cmd/swag@v1.16.4
-	swag init -g ./cmd/server/main.go -o ./docs
+SWAG_VERSION := v1.16.4
+SWAG := $(or $(shell command -v swag 2>/dev/null),$(shell go env GOPATH)/bin/swag)
 
-# Check environment configuration consistency across .env.example, docker-compose.yml,
-# Makefile, and Go source code. Run this before commits or in CI.
-check-env:
-	bash scripts/check_env_consistency.sh
+swagger-install:
+	go install github.com/swaggo/swag/cmd/swag@$(SWAG_VERSION)
+
+swagger-fmt:
+	@if [ ! -x "$(SWAG)" ]; then \
+		echo "swag not found; run 'make swagger-install' first"; exit 1; \
+	fi
+	$(SWAG) fmt -g ./cmd/server/main.go -d ./cmd,./pkg
+
+swagger-gen:
+	@if [ ! -x "$(SWAG)" ]; then \
+		echo "swag not found; run 'make swagger-install' first"; exit 1; \
+	fi
+	$(SWAG) init -g ./cmd/server/main.go -o ./docs
+
+swagger: swagger-fmt swagger-gen
+
+swagger-check: swagger-gen
+	@if ! git diff --quiet -- docs/; then \
+		echo "docs/ is out of sync — run 'make swagger' and commit"; \
+		git diff docs/; \
+		exit 1; \
+	fi
+	@grep -q '"models\.' docs/swagger.json docs/swagger.yaml 2>/dev/null && { \
+		echo "ERROR: docs/ still references models.* types — use contract.* DTOs in handler annotations"; \
+		grep -n '"models\.' docs/swagger.json docs/swagger.yaml; \
+		exit 1; \
+	} || true
+	@for field in owner_id created_at updated_at; do \
+		if grep -q "\"$$field\"" docs/swagger.json docs/swagger.yaml 2>/dev/null; then \
+			echo "ERROR: docs/ contains internal field '$$field' — remove from contract DTOs"; \
+			grep -n "\"$$field\"" docs/swagger.json docs/swagger.yaml; \
+			exit 1; \
+		fi; \
+	done
 
 build-docker:
 	docker compose build --no-cache
 
-# Run API against local Docker DBs. Requires `.env` (see .env.example).
-# Hostnames are overridden to localhost because the API runs on the host,
-# while Postgres/Redis/Mongo run in Docker containers.
+# Run API against local Docker DBs. Requires `.env` for secrets and DB settings (see .env.example).
+# Only overrides service hostnames to localhost for containers started outside Compose.
+# Optional: set GIN_MODE=release in `.env` for the same security middleware as Docker Compose.
 run-local:
 	docker start dockerPostgres
 	docker start dockerRedis
@@ -21,7 +50,7 @@ run-local:
 	test -f .env || { echo >&2 "Missing .env — copy .env.example to .env and set secrets (>=32 bytes each)."; exit 1; }
 	set -euo pipefail; \
 	set -a && . ./.env && set +a; \
-	export POSTGRES_HOST=localhost REDIS_HOST=localhost MONGODB_URI=mongodb://localhost:27017; \
+	export REDIS_HOST=localhost POSTGRES_HOST=localhost; \
 	go run cmd/server/main.go
 
 up:
@@ -51,4 +80,5 @@ clean:
 	docker rm dockerPostgres
 	docker rm dockerRedis
 	docker image rm golang-rest-api-template-backend
+	# Legacy bind-mount dir (Compose now uses named volume postgres_data).
 	rm -rf .dbdata

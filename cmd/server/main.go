@@ -18,31 +18,31 @@ import (
 	"go.uber.org/zap"
 )
 
-// @title           golang-rest-api-template
-// @version         1.0
-// @description     Go/Gin REST API template: books CRUD, register/login, Redis-backed list cache, Postgres via GORM, Mongo access logs, rate limiting, and Swagger.
-// @termsOfService  http://swagger.io/terms/
+//	@title			golang-rest-api-template
+//	@version		1.0
+//	@description	Go/Gin REST API template: books CRUD, register/login, Redis-backed list cache, Postgres via GORM, Mongo access logs, rate limiting, and Swagger.
+//	@termsOfService	http://swagger.io/terms/
 
-// @contact.name   API Support
-// @contact.url    http://www.swagger.io/support
-// @contact.email  support@swagger.io
+//	@contact.name	API Support
+//	@contact.url	http://www.swagger.io/support
+//	@contact.email	support@swagger.io
 
-// @license.name  Apache 2.0
-// @license.url   http://www.apache.org/licenses/LICENSE-2.0.html
+//	@license.name	Apache 2.0
+//	@license.url	http://www.apache.org/licenses/LICENSE-2.0.html
 
-// @host      localhost:8001
-// @BasePath  /api/v1
+//	@host		localhost:8001
+//	@BasePath	/api/v1
 
-// @securityDefinitions.apikey JwtAuth
-// @in header
-// @name Authorization
+//	@securityDefinitions.apikey	JwtAuth
+//	@in							header
+//	@name						Authorization
 
-// @securityDefinitions.apikey ApiKeyAuth
-// @in header
-// @name X-API-Key
+//	@securityDefinitions.apikey	ApiKeyAuth
+//	@in							header
+//	@name						X-API-Key
 
-// @externalDocs.description  OpenAPI
-// @externalDocs.url          https://swagger.io/resources/open-api/
+//	@externalDocs.description	OpenAPI
+//	@externalDocs.url			https://swagger.io/resources/open-api/
 
 // ignorableZapSyncErr reports known-benign Sync failures (e.g. stderr not flushable).
 func ignorableZapSyncErr(err error) bool {

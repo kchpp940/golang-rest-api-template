@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"golang-rest-api-template/pkg/cache"
+	"golang-rest-api-template/pkg/contract"
 	"golang-rest-api-template/pkg/middleware"
 	"golang-rest-api-template/pkg/models"
 	"golang-rest-api-template/pkg/repository"
@@ -36,6 +37,48 @@ func withBookActor(userID uint) gin.HandlerFunc {
 		c.Set("username", "test-user")
 		c.Next()
 	}
+}
+
+// assertNoForbiddenFields verifies the JSON body does not contain internal fields
+// that should never leak in API responses (owner_id, password, created_at, updated_at).
+func assertNoForbiddenFields(t *testing.T, body []byte) {
+	t.Helper()
+	var raw map[string]interface{}
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return
+	}
+	var walk func(m map[string]interface{})
+	walk = func(m map[string]interface{}) {
+		for k, v := range m {
+			switch k {
+			case "owner_id", "password", "created_at", "updated_at":
+				t.Errorf("forbidden field %q leaked in response", k)
+			}
+			if sub, ok := v.(map[string]interface{}); ok {
+				walk(sub)
+			}
+			if arr, ok := v.([]interface{}); ok {
+				for _, item := range arr {
+					if sub, ok := item.(map[string]interface{}); ok {
+						walk(sub)
+					}
+				}
+			}
+		}
+	}
+	if data, ok := raw["data"]; ok {
+		if sub, ok := data.(map[string]interface{}); ok {
+			walk(sub)
+		}
+		if arr, ok := data.([]interface{}); ok {
+			for _, item := range arr {
+				if sub, ok := item.(map[string]interface{}); ok {
+					walk(sub)
+				}
+			}
+		}
+	}
+	walk(raw)
 }
 
 func TestNewBookHandler(t *testing.T) {
@@ -199,10 +242,11 @@ func TestFindBooksLimitCappedAtMax(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	var resp struct {
-		Data []models.Book `json:"data"`
+		Data []contract.BookDTO `json:"data"`
 	}
 	assert.NoError(t, json.NewDecoder(w.Body).Decode(&resp))
 	assert.Len(t, resp.Data, findBooksMaxLimit)
+	assertNoForbiddenFields(t, w.Body.Bytes())
 }
 
 func TestCreateBookDatabaseError(t *testing.T) {
@@ -305,6 +349,7 @@ func TestCreateBookCacheIncrError(t *testing.T) {
 	// Should still succeed even if cache generation bump fails
 	assert.Equal(t, http.StatusCreated, w.Code)
 	assert.Contains(t, w.Body.String(), "New Book")
+	assertNoForbiddenFields(t, w.Body.Bytes())
 }
 
 func TestUpdateBookInvalidID(t *testing.T) {
@@ -454,11 +499,12 @@ func TestPatchBookTitleOnly(t *testing.T) {
 	r.ServeHTTP(w, req)
 	assert.Equal(t, http.StatusOK, w.Code)
 	var resp struct {
-		Data models.Book `json:"data"`
+		Data contract.BookDTO `json:"data"`
 	}
 	assert.NoError(t, json.NewDecoder(w.Body).Decode(&resp))
 	assert.Equal(t, "new-title", resp.Data.Title)
 	assert.Equal(t, "same", resp.Data.Author)
+	assertNoForbiddenFields(t, w.Body.Bytes())
 }
 
 func TestFindBooksDatabaseError(t *testing.T) {
@@ -687,6 +733,7 @@ func TestFindBooks(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Contains(t, w.Body.String(), "Book One")
+	assertNoForbiddenFields(t, w.Body.Bytes())
 }
 
 func TestCreateBook(t *testing.T) {
@@ -727,6 +774,7 @@ func TestCreateBook(t *testing.T) {
 	// Assertions to check the response
 	assert.Equal(t, http.StatusCreated, w.Code, "Expected HTTP status code 201")
 	assert.Contains(t, w.Body.String(), "New Book", "Response body should contain the book title")
+	assertNoForbiddenFields(t, w.Body.Bytes())
 }
 
 func TestFindBook(t *testing.T) {
@@ -759,12 +807,13 @@ func TestFindBook(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w.Code)
 
 	var response struct {
-		Data models.Book `json:"data"`
+		Data contract.BookDTO `json:"data"`
 	}
 
 	err := json.NewDecoder(w.Body).Decode(&response)
 	assert.NoError(t, err)
 	assert.Equal(t, expectedBook.Author, response.Data.Author)
+	assertNoForbiddenFields(t, w.Body.Bytes())
 }
 
 func TestFindBookNotFound(t *testing.T) {

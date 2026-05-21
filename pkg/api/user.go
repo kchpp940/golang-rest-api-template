@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"golang-rest-api-template/pkg/contract"
 	"golang-rest-api-template/pkg/httperr"
 	"golang-rest-api-template/pkg/httpresp"
 	"golang-rest-api-template/pkg/models"
@@ -28,22 +29,20 @@ func NewUserHandler(store repository.UserPersistence) *userHandler {
 	return &userHandler{svc: service.NewUserService(store)}
 }
 
-// @BasePath /api/v1
-
 // LoginHandler godoc
-// @Summary Authenticate a user
-// @Schemes
-// @Description Authenticates a user using username and password, returns a JWT token if successful
-// @Tags user
-// @Security ApiKeyAuth
-// @Accept  json
-// @Produce  json
-// @Param   user     body    models.LoginUser     true        "User login object"
-// @Success 200 {object} models.LoginAPIResponse "JWT in standard envelope"
-// @Failure 400 {string} string "Bad Request"
-// @Failure 401 {string} string "Unauthorized"
-// @Failure 500 {string} string "Internal Server Error"
-// @Router /login [post]
+//
+//	@Summary		Authenticate a user
+//	@Description	Authenticates a user using username and password, returns a JWT token if successful
+//	@Tags			user
+//	@Security		ApiKeyAuth
+//	@Accept			json
+//	@Produce		json
+//	@Param			user	body		contract.LoginRequest	true	"User login object"
+//	@Success		200		{object}	contract.LoginResponse	"JWT in standard envelope"
+//	@Failure		400		{object}	contract.ErrorResponse	"Bad Request"
+//	@Failure		401		{object}	contract.ErrorResponse	"Unauthorized"
+//	@Failure		500		{object}	contract.ErrorResponse	"Internal Server Error"
+//	@Router			/login [post]
 func (h *userHandler) LoginHandler(c *gin.Context) {
 	var incoming models.LoginUser
 	if err := c.ShouldBindJSON(&incoming); err != nil {
@@ -62,23 +61,23 @@ func (h *userHandler) LoginHandler(c *gin.Context) {
 		}
 		return
 	}
-	httpresp.OK(c, models.LoginTokenBody{Token: token})
+	httpresp.OK(c, contract.LoginToken{Token: token})
 }
 
 // RegisterHandler godoc
-// @Summary Register a new user
-// @Schemes http
-// @Description Registers a new user with the given username and password
-// @Tags user
-// @Security ApiKeyAuth
-// @Accept  json
-// @Produce  json
-// @Param   user     body    models.LoginUser     true        "User registration object"
-// @Success 201 {object} models.RegisterAPIResponse "Registration message in standard envelope"
-// @Failure 400 {string} string "Bad Request"
-// @Failure 409 {string} string "Conflict"
-// @Failure 500 {string} string "Internal Server Error"
-// @Router /register [post]
+//
+//	@Summary		Register a new user
+//	@Description	Registers a new user with the given username and password
+//	@Tags			user
+//	@Security		ApiKeyAuth
+//	@Accept			json
+//	@Produce		json
+//	@Param			user	body		contract.LoginRequest		true	"User registration object"
+//	@Success		201		{object}	contract.RegisterResponse	"Registration message in standard envelope"
+//	@Failure		400		{object}	contract.ErrorResponse		"Bad Request"
+//	@Failure		409		{object}	contract.ErrorResponse		"Conflict"
+//	@Failure		500		{object}	contract.ErrorResponse		"Internal Server Error"
+//	@Router			/register [post]
 func (h *userHandler) RegisterHandler(c *gin.Context) {
 	var user models.LoginUser
 	if err := c.ShouldBindJSON(&user); err != nil {
@@ -96,5 +95,5 @@ func (h *userHandler) RegisterHandler(c *gin.Context) {
 		}
 		return
 	}
-	httpresp.Created(c, models.RegisterSuccessBody{Message: "Registration successful"})
+	httpresp.Created(c, contract.RegisterSuccess{Message: "Registration successful"})
 }
