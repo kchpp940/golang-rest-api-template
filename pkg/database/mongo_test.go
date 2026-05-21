@@ -1,18 +1,26 @@
 package database
 
-import "testing"
+import (
+	"testing"
 
-func TestMongoConnectionURI(t *testing.T) {
-	t.Run("default when empty", func(t *testing.T) {
-		t.Setenv("MONGODB_URI", "")
-		if got, want := mongoConnectionURI(), "mongodb://localhost:27017"; got != want {
-			t.Fatalf("mongoConnectionURI() = %q, want %q", got, want)
-		}
-	})
-	t.Run("custom", func(t *testing.T) {
-		t.Setenv("MONGODB_URI", "mongodb://mongo:27017")
-		if got, want := mongoConnectionURI(), "mongodb://mongo:27017"; got != want {
-			t.Fatalf("mongoConnectionURI() = %q, want %q", got, want)
-		}
-	})
+	"golang-rest-api-template/pkg/config"
+)
+
+func TestLoadMongoConfigMissingURI(t *testing.T) {
+	t.Setenv("MONGODB_URI", "")
+	_, err := config.LoadMongoConfig()
+	if err == nil {
+		t.Fatalf("expected error for missing MONGODB_URI")
+	}
+}
+
+func TestLoadMongoConfigCustomURI(t *testing.T) {
+	t.Setenv("MONGODB_URI", "mongodb://mongo:27017")
+	cfg, err := config.LoadMongoConfig()
+	if err != nil {
+		t.Fatalf("LoadMongoConfig() unexpected error: %v", err)
+	}
+	if got, want := cfg.URI, "mongodb://mongo:27017"; got != want {
+		t.Fatalf("cfg.URI = %q, want %q", got, want)
+	}
 }

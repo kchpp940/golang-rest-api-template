@@ -8,6 +8,7 @@ import (
 	"golang-rest-api-template/pkg/cache"
 	"golang-rest-api-template/pkg/config"
 	"golang-rest-api-template/pkg/database"
+	"golang-rest-api-template/pkg/healthcheck"
 	"golang-rest-api-template/pkg/middleware"
 	"log"
 	"net/http"
@@ -70,18 +71,36 @@ func main() {
 		log.Fatalf("invalid API_SECRET_KEY: %v", err)
 	}
 
-	redisClient, err := cache.NewRedisClient()
+	startupCfg, err := config.LoadAllStartupConfigs()
+	if err != nil {
+		log.Fatalf("config: %v", err)
+	}
+
+	configResults := healthcheck.CheckAllConfigs(startupCfg.Postgres, startupCfg.Redis, startupCfg.Mongo)
+	log.Print(healthcheck.FormatResults(configResults))
+	if !configResults.AllPassed() {
+		log.Fatalf("startup aborted: dependency config check failed\n%s", healthcheck.FormatFailed(configResults))
+	}
+
+	redisClient, err := cache.NewRedisClient(startupCfg.Redis)
 	if err != nil {
 		log.Fatalf("redis: %v", err)
 	}
-	db := database.NewDatabase()
+	db := database.NewDatabase(startupCfg.Postgres)
 	if db == nil {
 		log.Fatal("database: could not connect or migrate (see logs above)")
 	}
-	mongo, err := database.SetupMongoDB()
+	mongo, err := database.SetupMongoDB(startupCfg.Mongo)
 	if err != nil {
 		log.Fatalf("mongo: %v", err)
 	}
+
+	connResults := healthcheck.CheckAllConnectivityWithTimeout(15*time.Second, db, redisClient, mongo)
+	log.Print(healthcheck.FormatResults(connResults))
+	if !connResults.AllPassed() {
+		log.Fatalf("startup aborted: dependency connectivity check failed\n%s", healthcheck.FormatFailed(connResults))
+	}
+
 	logger, err := zap.NewProduction()
 	if err != nil {
 		log.Fatalf("logger: %v", err)
@@ -96,9 +115,7 @@ func main() {
 	// Gin's init already applied os.Getenv("GIN_MODE"); do not override here.
 	// Use GIN_MODE=release in production so Security/XSS middleware run (pkg/api/router.go).
 
-	serverCfg := config.LoadServerConfigFromEnv()
-	chain := config.NewChainConfig(serverCfg, logger, mongo)
-	r := api.NewRouter(chain, db, redisClient)
+	r := api.NewRouter(logger, mongo, db, redisClient)
 
 	const (
 		serverAddr          = ":8001"

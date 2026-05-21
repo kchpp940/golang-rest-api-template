@@ -157,17 +157,8 @@ Names below match `os.Getenv` usage in this repository:
 | `API_SECRET_KEY` | Secret compared to the `X-API-Key` header (`pkg/middleware/api_key.go`) |
 | `GIN_MODE` | Standard Gin variable: `debug` (default if unset), `release` (enables Security + XSS middleware in `pkg/api/router.go`), or `test` |
 | `GIN_TRUSTED_PROXIES` | Optional comma-separated CIDRs trusted for `X-Forwarded-For` / `ClientIP` (`pkg/api/router.go`). If unset, only the direct peer address is used. |
-| `REQUEST_MAX_BODY_BYTES` | Cap on JSON/body bytes for `POST`/`PUT`/`PATCH` (default `1048576`, i.e. 1 MiB; `pkg/config/server.go`). |
-| `REQUEST_CONTEXT_TIMEOUT` | Per-request deadline for **`/api/v1/**` only** (Go duration, e.g. `60s`); default `60s`. Set to `0`, `off`, or `none` to disable (`pkg/config/server.go`). Probes and Swagger are outside this group. |
-| `RATE_LIMIT` | Rate limiting interval (Go duration, e.g. `30s`, `1m`); default `1m` (`pkg/config/server.go`). |
-| `RATE_BURST` | Maximum burst requests allowed in rate limit window (default `60`; `pkg/config/server.go`). |
-| `ENABLE_SECURITY` | Enable security headers middleware (default `true`; only active when `GIN_MODE=release`; `pkg/config/server.go`). |
-| `ENABLE_CORS` | Enable CORS headers middleware (default `true`; `pkg/config/server.go`). |
-| `ENABLE_XSS` | Enable XSS protection middleware (default `true`; only active when `GIN_MODE=release`; `pkg/config/server.go`). |
-| `ENABLE_REQUEST_ID` | Enable request ID generation and response header (default `true`; `pkg/config/server.go`). |
-| `ENABLE_LOGGING` | Enable request logging to MongoDB (default `true`; `pkg/config/server.go`). |
-| `ENABLE_API_KEY_AUTH` | Enable API Key authentication via `X-API-Key` header (default `true`; `pkg/config/server.go`). |
-| `ENABLE_JWT_AUTH` | Enable JWT authentication via `Authorization: Bearer` header (default `true`; `pkg/config/server.go`). |
+| `REQUEST_MAX_BODY_BYTES` | Optional cap on JSON/body bytes for `POST`/`PUT`/`PATCH` (default `1048576`, i.e. 1 MiB; `pkg/middleware/max_body.go`). |
+| `REQUEST_CONTEXT_TIMEOUT` | Optional per-request deadline for **`/api/v1/**` only** (Go duration, e.g. `60s`); default `60s`. Set to `0`, `off`, or `none` to disable (`pkg/middleware/request_timeout.go`). Probes and Swagger are outside this group. |
 
 To generate URL-safe random values for `JWT_SECRET_KEY` and `API_SECRET_KEY`, run:
 
@@ -186,6 +177,150 @@ http://localhost:8001/swagger/index.html
 ```
 
 ## Usage
+
+### Startup Dependency Checks
+
+Before the HTTP server listens, the application runs a **two-stage unified dependency preflight** that validates both **configuration presence** and **TCP-level connectivity** for:
+
+| Dependency | Config Variables Checked | Connection Test |
+| ---------- | ------------------------ | --------------- |
+| PostgreSQL | `POSTGRES_HOST`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT` | `PingContext` via GORM / `database/sql` |
+| Redis      | `REDIS_ADDR` or `REDIS_HOST` (+ optional `REDIS_PORT`) | `PING` via go-redis |
+| MongoDB    | `MONGODB_URI` | `Ping` via mongo-driver |
+
+The preflight runs in two distinct stages in `cmd/server/main.go`:
+
+1. **Stage 1 — Config Validation** (before any connection is opened):
+   - `database.LoadPostgresConfig()`, `cache.LoadRedisConfig()`, `database.LoadMongoConfig()` read environment variables into structured configs
+   - `healthcheck.CheckAllConfigs()` validates that required fields are populated
+   - Any failure aborts immediately with a clear list of missing variables — **no connection is attempted**
+
+2. **Stage 2 — Connectivity Validation** (using the exact same configs from Stage 1):
+   - The three clients are initialized with the validated configs
+   - `healthcheck.CheckAllConnectivityWithTimeout(15s)` pings each service using the actual client instances
+   - Any ping failure aborts startup
+
+This design guarantees that **the configs used for validation are exactly the ones used for connections** — there is no risk of the check reading different env vars than the client initialization.
+
+Sample log output when all pass:
+
+```
+=== Dependency Check Results ===
+[PASS] PostgreSQL [config]: config OK (postgres://docker:***@localhost:5435/go_app_dev)
+[PASS] Redis [config]: config OK (addr=localhost:6379)
+[PASS] MongoDB [config]: config OK
+=== End Dependency Check ===
+=== Dependency Check Results ===
+[PASS] PostgreSQL [connectivity]: connection OK
+[PASS] Redis [connectivity]: connection OK
+[PASS] MongoDB [connectivity]: connection OK
+=== End Dependency Check ===
+```
+
+Sample log output when config validation fails:
+
+```
+=== Dependency Check Results ===
+[FAIL] PostgreSQL [config]: missing required environment variables: POSTGRES_HOST, POSTGRES_DB
+[PASS] Redis [config]: config OK (addr=localhost:6379)
+[FAIL] MongoDB [config]: missing required environment variable: MONGODB_URI
+=== End Dependency Check ===
+*** Dependency Check Failed ***
+  - PostgreSQL [config]: missing required environment variables: POSTGRES_HOST, POSTGRES_DB
+  - MongoDB [config]: missing required environment variable: MONGODB_URI
+*******************************
+FATAL: startup aborted: dependency config check failed
+```
+
+Sample log output when connectivity check fails:
+
+```
+=== Dependency Check Results ===
+[PASS] PostgreSQL [connectivity]: connection OK
+[FAIL] Redis [connectivity]: ping failed: dial tcp [::1]:6379: connect: connection refused
+[PASS] MongoDB [connectivity]: connection OK
+=== End Dependency Check ===
+*** Dependency Check Failed ***
+  - Redis [connectivity]: ping failed: dial tcp [::1]:6379: connect: connection refused
+*******************************
+FATAL: startup aborted: dependency connectivity check failed
+```
+
+### Troubleshooting — Local Environment
+
+When running locally (`go run ./cmd/server` or `make run-local`):
+
+1. **Verify `.env` is loaded into the shell.** The app reads via `os.Getenv`, so you must export variables before starting the process:
+   ```bash
+   set -a && . ./.env && set +a
+   go run ./cmd/server
+   ```
+
+2. **PostgreSQL not reachable:**
+   ```bash
+   pg_isready -h localhost -p 5435 -U docker -d go_app_dev
+   # or
+   PGPASSWORD=password psql -h localhost -p 5435 -U docker -d go_app_dev -c 'SELECT 1'
+   ```
+
+3. **Redis not reachable:**
+   ```bash
+   redis-cli -h localhost -p 6379 ping
+   ```
+
+4. **MongoDB not reachable:**
+   ```bash
+   mongosh --quiet --eval "db.runCommand({ ping: 1 }).ok"
+   ```
+
+5. **Check each variable's value** without leaking secrets:
+   ```bash
+   for v in POSTGRES_HOST POSTGRES_DB POSTGRES_USER POSTGRES_PORT REDIS_HOST REDIS_PORT MONGODB_URI; do
+     echo "$v = ${!v:-(unset)}"
+   done
+   ```
+
+### Troubleshooting — Docker Compose Environment
+
+When running with `docker compose up` or `make up`:
+
+1. **Check container logs** for the dependency preflight table:
+   ```bash
+   docker compose logs backend
+   ```
+
+2. **Verify dependency containers are healthy:**
+   ```bash
+   docker compose ps
+   # All three (db, redis, mongo) should show "healthy"
+   ```
+
+3. **Shell into a dependency container** to confirm it's listening:
+   ```bash
+   # PostgreSQL
+   docker compose exec db pg_isready -U docker -d go_app_dev -p 5435
+
+   # Redis
+   docker compose exec redis redis-cli ping
+
+   # MongoDB
+   docker compose exec mongo mongosh --quiet --eval "db.runCommand({ ping: 1 }).ok"
+   ```
+
+4. **Check inter-container DNS** from the backend container:
+   ```bash
+   docker compose exec backend getent hosts dockerPostgres
+   docker compose exec backend getent hosts redis
+   docker compose exec backend getent hosts mongo
+   ```
+
+5. **Test TCP connectivity** from the backend container:
+   ```bash
+   # The image may not have nc; use the Go binary's healthcheck or exec a shell:
+   docker compose exec backend /bin/sh -c 'echo > /dev/tcp/dockerPostgres/5435 && echo pg-ok'
+   docker compose exec backend /bin/sh -c 'echo > /dev/tcp/redis/6379 && echo redis-ok'
+   docker compose exec backend /bin/sh -c 'echo > /dev/tcp/mongo/27017 && echo mongo-ok'
+   ```
 
 ### Endpoints
 
