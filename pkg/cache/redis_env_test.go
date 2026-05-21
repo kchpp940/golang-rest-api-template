@@ -4,8 +4,6 @@ import (
 	"testing"
 	"time"
 
-	"golang-rest-api-template/pkg/config"
-
 	"github.com/stretchr/testify/assert"
 )
 
@@ -20,7 +18,7 @@ func TestRedisOptionsFromEnvDefaults(t *testing.T) {
 	t.Setenv("REDIS_WRITE_TIMEOUT", "")
 	t.Setenv("REDIS_TLS", "")
 
-	o, err := config.LoadRedisConfig()
+	o, err := redisOptionsFromEnv()
 	if !assert.NoError(t, err) {
 		return
 	}
@@ -37,7 +35,7 @@ func TestRedisOptionsFromEnvAddrOverridesHostPort(t *testing.T) {
 	t.Setenv("REDIS_HOST", "should-not-matter")
 	t.Setenv("REDIS_PORT", "9999")
 
-	o, err := config.LoadRedisConfig()
+	o, err := redisOptionsFromEnv()
 	if !assert.NoError(t, err) {
 		return
 	}
@@ -49,7 +47,7 @@ func TestRedisOptionsFromEnvHostAndPort(t *testing.T) {
 	t.Setenv("REDIS_HOST", "10.0.0.5")
 	t.Setenv("REDIS_PORT", "16379")
 
-	o, err := config.LoadRedisConfig()
+	o, err := redisOptionsFromEnv()
 	if !assert.NoError(t, err) {
 		return
 	}
@@ -61,7 +59,7 @@ func TestRedisOptionsFromEnvPasswordAndDB(t *testing.T) {
 	t.Setenv("REDIS_PASSWORD", "secret")
 	t.Setenv("REDIS_DB", "2")
 
-	o, err := config.LoadRedisConfig()
+	o, err := redisOptionsFromEnv()
 	if !assert.NoError(t, err) {
 		return
 	}
@@ -73,7 +71,7 @@ func TestRedisOptionsFromEnvInvalidDB(t *testing.T) {
 	t.Setenv("REDIS_ADDR", "127.0.0.1:6379")
 	t.Setenv("REDIS_DB", "x")
 
-	_, err := config.LoadRedisConfig()
+	_, err := redisOptionsFromEnv()
 	assert.Error(t, err)
 }
 
@@ -81,7 +79,7 @@ func TestRedisOptionsFromEnvNegativeDB(t *testing.T) {
 	t.Setenv("REDIS_ADDR", "127.0.0.1:6379")
 	t.Setenv("REDIS_DB", "-1")
 
-	_, err := config.LoadRedisConfig()
+	_, err := redisOptionsFromEnv()
 	assert.Error(t, err)
 }
 
@@ -90,7 +88,7 @@ func TestRedisOptionsFromEnvTLSEnabled(t *testing.T) {
 	t.Setenv("REDIS_TLS", "true")
 	t.Setenv("REDIS_TLS_INSECURE", "")
 
-	o, err := config.LoadRedisConfig()
+	o, err := redisOptionsFromEnv()
 	if !assert.NoError(t, err) {
 		return
 	}
@@ -105,7 +103,7 @@ func TestRedisOptionsFromEnvTLSInsecure(t *testing.T) {
 	t.Setenv("REDIS_TLS", "1")
 	t.Setenv("REDIS_TLS_INSECURE", "true")
 
-	o, err := config.LoadRedisConfig()
+	o, err := redisOptionsFromEnv()
 	if !assert.NoError(t, err) {
 		return
 	}
@@ -120,7 +118,7 @@ func TestRedisOptionsFromEnvTruthyTLSOn(t *testing.T) {
 	t.Setenv("REDIS_TLS", "on")
 	t.Setenv("REDIS_TLS_INSECURE", "")
 
-	o, err := config.LoadRedisConfig()
+	o, err := redisOptionsFromEnv()
 	if !assert.NoError(t, err) {
 		return
 	}
@@ -134,7 +132,7 @@ func TestRedisOptionsFromEnvInvalidDialTimeout(t *testing.T) {
 	t.Setenv("REDIS_ADDR", "127.0.0.1:6379")
 	t.Setenv("REDIS_DIAL_TIMEOUT", "nope")
 
-	_, err := config.LoadRedisConfig()
+	_, err := redisOptionsFromEnv()
 	assert.Error(t, err)
 }
 
@@ -142,6 +140,6 @@ func TestRedisOptionsFromEnvNonPositiveDialTimeout(t *testing.T) {
 	t.Setenv("REDIS_ADDR", "127.0.0.1:6379")
 	t.Setenv("REDIS_DIAL_TIMEOUT", "0s")
 
-	_, err := config.LoadRedisConfig()
+	_, err := redisOptionsFromEnv()
 	assert.Error(t, err)
 }

@@ -6,9 +6,7 @@ import (
 	"golang-rest-api-template/pkg/api"
 	"golang-rest-api-template/pkg/auth"
 	"golang-rest-api-template/pkg/cache"
-	"golang-rest-api-template/pkg/config"
 	"golang-rest-api-template/pkg/database"
-	"golang-rest-api-template/pkg/healthcheck"
 	"golang-rest-api-template/pkg/middleware"
 	"log"
 	"net/http"
@@ -71,36 +69,18 @@ func main() {
 		log.Fatalf("invalid API_SECRET_KEY: %v", err)
 	}
 
-	startupCfg, err := config.LoadAllStartupConfigs()
-	if err != nil {
-		log.Fatalf("config: %v", err)
-	}
-
-	configResults := healthcheck.CheckAllConfigs(startupCfg.Postgres, startupCfg.Redis, startupCfg.Mongo)
-	log.Print(healthcheck.FormatResults(configResults))
-	if !configResults.AllPassed() {
-		log.Fatalf("startup aborted: dependency config check failed\n%s", healthcheck.FormatFailed(configResults))
-	}
-
-	redisClient, err := cache.NewRedisClient(startupCfg.Redis)
+	redisClient, err := cache.NewRedisClient()
 	if err != nil {
 		log.Fatalf("redis: %v", err)
 	}
-	db := database.NewDatabase(startupCfg.Postgres)
+	db := database.NewDatabase()
 	if db == nil {
 		log.Fatal("database: could not connect or migrate (see logs above)")
 	}
-	mongo, err := database.SetupMongoDB(startupCfg.Mongo)
+	mongo, err := database.SetupMongoDB()
 	if err != nil {
 		log.Fatalf("mongo: %v", err)
 	}
-
-	connResults := healthcheck.CheckAllConnectivityWithTimeout(15*time.Second, db, redisClient, mongo)
-	log.Print(healthcheck.FormatResults(connResults))
-	if !connResults.AllPassed() {
-		log.Fatalf("startup aborted: dependency connectivity check failed\n%s", healthcheck.FormatFailed(connResults))
-	}
-
 	logger, err := zap.NewProduction()
 	if err != nil {
 		log.Fatalf("logger: %v", err)

@@ -39,6 +39,14 @@ test-cover:
 	go test -race -coverprofile=coverage.out $$PKGS; \
 	go tool cover -html=coverage.out -o coverage.html
 
+# Lightweight example launcher — lists and starts API / Compose / E2E with preflight checks.
+# See README.md for usage or run `make example` without arguments to list available targets.
+example:
+	@./run_example.sh $(filter-out $@,$(MAKECMDGOALS))
+
+%:
+	@:
+
 clean:
 	docker stop go-rest-api-template
 	docker stop dockerPostgres
