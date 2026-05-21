@@ -3,12 +3,17 @@ setup:
 	go install github.com/swaggo/swag/cmd/swag@v1.16.4
 	swag init -g ./cmd/server/main.go -o ./docs
 
+# Check environment configuration consistency across .env.example, docker-compose.yml,
+# Makefile, and Go source code. Run this before commits or in CI.
+check-env:
+	bash scripts/check_env_consistency.sh
+
 build-docker:
 	docker compose build --no-cache
 
-# Run API against local Docker DBs. Requires `.env` for secrets and DB settings (see .env.example).
-# Only overrides service hostnames to localhost for containers started outside Compose.
-# Optional: set GIN_MODE=release in `.env` for the same security middleware as Docker Compose.
+# Run API against local Docker DBs. Requires `.env` (see .env.example).
+# Hostnames are overridden to localhost because the API runs on the host,
+# while Postgres/Redis/Mongo run in Docker containers.
 run-local:
 	docker start dockerPostgres
 	docker start dockerRedis
@@ -16,7 +21,7 @@ run-local:
 	test -f .env || { echo >&2 "Missing .env — copy .env.example to .env and set secrets (>=32 bytes each)."; exit 1; }
 	set -euo pipefail; \
 	set -a && . ./.env && set +a; \
-	export REDIS_HOST=localhost POSTGRES_HOST=localhost; \
+	export POSTGRES_HOST=localhost REDIS_HOST=localhost MONGODB_URI=mongodb://localhost:27017; \
 	go run cmd/server/main.go
 
 up:
@@ -46,5 +51,4 @@ clean:
 	docker rm dockerPostgres
 	docker rm dockerRedis
 	docker image rm golang-rest-api-template-backend
-	# Legacy bind-mount dir (Compose now uses named volume postgres_data).
 	rm -rf .dbdata

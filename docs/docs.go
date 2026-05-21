@@ -41,7 +41,7 @@ const docTemplate = `{
                     "200": {
                         "description": "Health payload in standard envelope",
                         "schema": {
-                            "$ref": "#/definitions/contract.HealthOK"
+                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.HealthOKBody"
                         }
                     }
                 }
@@ -84,20 +84,20 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/contract.BookDTO"
+                                "$ref": "#/definitions/golang-rest-api-template_pkg_models.Book"
                             }
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     }
                 }
@@ -111,7 +111,7 @@ const docTemplate = `{
                         "JwtAuth": []
                     }
                 ],
-                "description": "Create a new book with the given input data",
+                "description": "Create a new book bound to the authenticated user. Requires X-API-Key and a valid JWT bearer token. The book owner_id is set from the JWT subject.",
                 "consumes": [
                     "application/json"
                 ],
@@ -129,33 +129,33 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/contract.CreateBookRequest"
+                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.CreateBook"
                         }
                     }
                 ],
                 "responses": {
                     "201": {
-                        "description": "Successfully created book",
+                        "description": "Successfully created book (owner_id matches JWT user)",
                         "schema": {
-                            "$ref": "#/definitions/contract.BookDTO"
+                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.Book"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     },
                     "401": {
-                        "description": "Unauthorized",
+                        "description": "Unauthorized - missing or invalid JWT",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     }
                 }
@@ -189,13 +189,13 @@ const docTemplate = `{
                     "200": {
                         "description": "Successfully retrieved book",
                         "schema": {
-                            "$ref": "#/definitions/contract.BookDTO"
+                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.Book"
                         }
                     },
                     "404": {
                         "description": "Book not found",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     }
                 }
@@ -209,7 +209,7 @@ const docTemplate = `{
                         "JwtAuth": []
                     }
                 ],
-                "description": "Replaces both title and author. Use PATCH for partial updates.",
+                "description": "Replaces both title and author. Requires X-API-Key and JWT. Only the book creator (owner_id) can update. Use PATCH for partial updates.",
                 "consumes": [
                     "application/json"
                 ],
@@ -234,7 +234,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/contract.ReplaceBookRequest"
+                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.ReplaceBook"
                         }
                     }
                 ],
@@ -242,37 +242,37 @@ const docTemplate = `{
                     "200": {
                         "description": "Successfully updated book",
                         "schema": {
-                            "$ref": "#/definitions/contract.BookDTO"
+                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.Book"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     },
                     "401": {
-                        "description": "Unauthorized",
+                        "description": "Unauthorized - missing or invalid JWT",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     },
                     "403": {
-                        "description": "Forbidden",
+                        "description": "Forbidden - authenticated user is not the book owner",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     },
                     "404": {
                         "description": "book not found",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     }
                 }
@@ -286,7 +286,7 @@ const docTemplate = `{
                         "JwtAuth": []
                     }
                 ],
-                "description": "Delete the book with the given ID",
+                "description": "Delete the book with the given ID. Requires X-API-Key and JWT. Only the book creator (owner_id) can delete.",
                 "produces": [
                     "application/json"
                 ],
@@ -308,27 +308,27 @@ const docTemplate = `{
                         "description": "Successfully deleted book"
                     },
                     "401": {
-                        "description": "Unauthorized",
+                        "description": "Unauthorized - missing or invalid JWT",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     },
                     "403": {
-                        "description": "Forbidden",
+                        "description": "Forbidden - authenticated user is not the book owner",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     },
                     "404": {
                         "description": "book not found",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     }
                 }
@@ -342,7 +342,7 @@ const docTemplate = `{
                         "JwtAuth": []
                     }
                 ],
-                "description": "Updates only fields present in the JSON body (at least one of title or author).",
+                "description": "Updates only fields present in the JSON body (at least one of title or author). Requires X-API-Key and JWT. Only the book creator (owner_id) can patch.",
                 "consumes": [
                     "application/json"
                 ],
@@ -367,7 +367,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/contract.PatchBookRequest"
+                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.PatchBook"
                         }
                     }
                 ],
@@ -375,37 +375,37 @@ const docTemplate = `{
                     "200": {
                         "description": "Successfully updated book",
                         "schema": {
-                            "$ref": "#/definitions/contract.BookDTO"
+                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.Book"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     },
                     "401": {
-                        "description": "Unauthorized",
+                        "description": "Unauthorized - missing or invalid JWT",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     },
                     "403": {
-                        "description": "Forbidden",
+                        "description": "Forbidden - authenticated user is not the book owner",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     },
                     "404": {
                         "description": "book not found",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     }
                 }
@@ -436,7 +436,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/contract.LoginRequest"
+                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.LoginUser"
                         }
                     }
                 ],
@@ -444,25 +444,25 @@ const docTemplate = `{
                     "200": {
                         "description": "JWT in standard envelope",
                         "schema": {
-                            "$ref": "#/definitions/contract.LoginToken"
+                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.LoginAPIResponse"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     }
                 }
@@ -493,7 +493,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/contract.LoginRequest"
+                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.LoginUser"
                         }
                     }
                 ],
@@ -501,25 +501,25 @@ const docTemplate = `{
                     "201": {
                         "description": "Registration message in standard envelope",
                         "schema": {
-                            "$ref": "#/definitions/contract.RegisterSuccess"
+                            "$ref": "#/definitions/golang-rest-api-template_pkg_models.RegisterAPIResponse"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     },
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/contract.ErrorResponse"
+                            "type": "string"
                         }
                     }
                 }
@@ -527,21 +527,30 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "contract.BookDTO": {
+        "golang-rest-api-template_pkg_models.Book": {
             "type": "object",
             "properties": {
                 "author": {
                     "type": "string"
                 },
+                "created_at": {
+                    "type": "string"
+                },
                 "id": {
+                    "type": "integer"
+                },
+                "owner_id": {
                     "type": "integer"
                 },
                 "title": {
                     "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
                 }
             }
         },
-        "contract.CreateBookRequest": {
+        "golang-rest-api-template_pkg_models.CreateBook": {
             "type": "object",
             "required": [
                 "author",
@@ -556,15 +565,7 @@ const docTemplate = `{
                 }
             }
         },
-        "contract.ErrorResponse": {
-            "type": "object",
-            "properties": {
-                "error": {
-                    "type": "string"
-                }
-            }
-        },
-        "contract.HealthOK": {
+        "golang-rest-api-template_pkg_models.HealthOKBody": {
             "type": "object",
             "properties": {
                 "data": {
@@ -572,7 +573,23 @@ const docTemplate = `{
                 }
             }
         },
-        "contract.LoginRequest": {
+        "golang-rest-api-template_pkg_models.LoginAPIResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/golang-rest-api-template_pkg_models.LoginTokenBody"
+                }
+            }
+        },
+        "golang-rest-api-template_pkg_models.LoginTokenBody": {
+            "type": "object",
+            "properties": {
+                "token": {
+                    "type": "string"
+                }
+            }
+        },
+        "golang-rest-api-template_pkg_models.LoginUser": {
             "type": "object",
             "required": [
                 "password",
@@ -587,15 +604,7 @@ const docTemplate = `{
                 }
             }
         },
-        "contract.LoginToken": {
-            "type": "object",
-            "properties": {
-                "token": {
-                    "type": "string"
-                }
-            }
-        },
-        "contract.PatchBookRequest": {
+        "golang-rest-api-template_pkg_models.PatchBook": {
             "type": "object",
             "properties": {
                 "author": {
@@ -606,7 +615,15 @@ const docTemplate = `{
                 }
             }
         },
-        "contract.RegisterSuccess": {
+        "golang-rest-api-template_pkg_models.RegisterAPIResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/golang-rest-api-template_pkg_models.RegisterSuccessBody"
+                }
+            }
+        },
+        "golang-rest-api-template_pkg_models.RegisterSuccessBody": {
             "type": "object",
             "properties": {
                 "message": {
@@ -614,7 +631,7 @@ const docTemplate = `{
                 }
             }
         },
-        "contract.ReplaceBookRequest": {
+        "golang-rest-api-template_pkg_models.ReplaceBook": {
             "type": "object",
             "required": [
                 "author",

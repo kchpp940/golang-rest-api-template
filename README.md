@@ -63,23 +63,12 @@ golang-rest-api-template/
 │  │  ├── cache_mock.go
 │  │  ├── cache_test.go
 │  │  └── redis_env_test.go
-│  ├── contract
-│  │  ├── book.go
-│  │  ├── convert.go
-│  │  ├── response.go
-│  │  └── user.go
 │  ├── database
 │  │  ├── db.go
 │  │  ├── db_test.go
 │  │  ├── doc.go
 │  │  ├── mongo.go
 │  │  └── mongo_test.go
-│  ├── httperr
-│  │  ├── httperr.go
-│  │  └── httperr_test.go
-│  ├── httpresp
-│  │  ├── httpresp.go
-│  │  └── httpresp_test.go
 │  ├── middleware
 │  │  ├── api_key.go
 │  │  ├── api_key_test.go
@@ -94,24 +83,10 @@ golang-rest-api-template/
 │  │  ├── request_id_test.go
 │  │  ├── security.go
 │  │  └── xss.go
-│  ├── models
-│  │  ├── book.go
-│  │  ├── user.go
-│  │  └── user_test.go
-│  ├── repository
-│  │  ├── book.go
-│  │  ├── book_gorm.go
-│  │  ├── book_gorm_test.go
-│  │  ├── errors.go
-│  │  ├── mock_persistence.go
-│  │  ├── user.go
-│  │  ├── user_gorm.go
-│  │  └── user_gorm_test.go
-│  └── service
-│     ├── book_service.go
-│     ├── book_service_test.go
-│     ├── user_service.go
-│     └── user_service_test.go
+│  └── models
+│     ├── book.go
+│     ├── user.go
+│     └── user_test.go
 ├── README.md
 ├── scripts
 │  └── generate_key.go
@@ -220,17 +195,9 @@ http://localhost:8001/swagger/index.html
 
 ### JSON responses
 
-All API response types are defined in **`pkg/contract`** (separate from database entities in `pkg/models`), ensuring internal fields (e.g., `OwnerID`, timestamps) never leak to the interface contract.
+Successful `/api/v1` JSON responses use a single envelope: **`{"data": ...}`** (implemented in `pkg/httpresp`). Examples: `GET /api/v1/` returns `{"data":"ok"}`; book list and book CRUD return the resource or collection inside `data`; `POST /api/v1/login` returns `{"data":{"token":"<jwt>"}}`; `POST /api/v1/register` returns `{"data":{"message":"Registration successful"}}`.
 
-Successful `/api/v1` JSON responses use a single envelope: **`{"data": ...}`** (implemented in `pkg/httpresp` using `contract.SuccessResponse[T]`). Examples:
-- `GET /api/v1/` returns `{"data":"ok"}`
-- Book list and book CRUD return `contract.BookDTO` (fields: `id`, `title`, `author`) inside `data`
-- `POST /api/v1/login` returns `{"data":{"token":"<jwt>"}}` (contract.LoginToken)
-- `POST /api/v1/register` returns `{"data":{"message":"Registration successful"}}` (contract.RegisterSuccess)
-
-Error responses use **`{"error":"..."}`** (`pkg/httperr` using `contract.ErrorResponse`). RFC 7807-style problem details are not used yet.
-
-Paginated responses use **`contract.PaginatedResponse[T]`** with fields: `data`, `total`, `offset`, `limit`, `has_more`.
+Error responses use **`{"error":"..."}`** (`pkg/httperr`). RFC 7807-style problem details are not used yet.
 
 ### Authentication
 

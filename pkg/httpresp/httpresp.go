@@ -4,19 +4,24 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"golang-rest-api-template/pkg/contract"
 )
 
+type envelope[T any] struct {
+	Data T `json:"data"`
+}
+
+// OK writes HTTP 200 with the standard JSON envelope {"data": <payload>}.
 func OK[T any](c *gin.Context, data T) {
 	if c == nil {
 		return
 	}
-	c.JSON(http.StatusOK, contract.SuccessResponse[T]{Data: data})
+	c.JSON(http.StatusOK, envelope[T]{Data: data})
 }
 
+// Created writes HTTP 201 with the standard JSON envelope {"data": <payload>}.
 func Created[T any](c *gin.Context, data T) {
 	if c == nil {
 		return
 	}
-	c.JSON(http.StatusCreated, contract.SuccessResponse[T]{Data: data})
+	c.JSON(http.StatusCreated, envelope[T]{Data: data})
 }
