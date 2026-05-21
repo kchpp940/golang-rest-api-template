@@ -157,8 +157,17 @@ Names below match `os.Getenv` usage in this repository:
 | `API_SECRET_KEY` | Secret compared to the `X-API-Key` header (`pkg/middleware/api_key.go`) |
 | `GIN_MODE` | Standard Gin variable: `debug` (default if unset), `release` (enables Security + XSS middleware in `pkg/api/router.go`), or `test` |
 | `GIN_TRUSTED_PROXIES` | Optional comma-separated CIDRs trusted for `X-Forwarded-For` / `ClientIP` (`pkg/api/router.go`). If unset, only the direct peer address is used. |
-| `REQUEST_MAX_BODY_BYTES` | Optional cap on JSON/body bytes for `POST`/`PUT`/`PATCH` (default `1048576`, i.e. 1 MiB; `pkg/middleware/max_body.go`). |
-| `REQUEST_CONTEXT_TIMEOUT` | Optional per-request deadline for **`/api/v1/**` only** (Go duration, e.g. `60s`); default `60s`. Set to `0`, `off`, or `none` to disable (`pkg/middleware/request_timeout.go`). Probes and Swagger are outside this group. |
+| `REQUEST_MAX_BODY_BYTES` | Cap on JSON/body bytes for `POST`/`PUT`/`PATCH` (default `1048576`, i.e. 1 MiB; `pkg/config/server.go`). |
+| `REQUEST_CONTEXT_TIMEOUT` | Per-request deadline for **`/api/v1/**` only** (Go duration, e.g. `60s`); default `60s`. Set to `0`, `off`, or `none` to disable (`pkg/config/server.go`). Probes and Swagger are outside this group. |
+| `RATE_LIMIT` | Rate limiting interval (Go duration, e.g. `30s`, `1m`); default `1m` (`pkg/config/server.go`). |
+| `RATE_BURST` | Maximum burst requests allowed in rate limit window (default `60`; `pkg/config/server.go`). |
+| `ENABLE_SECURITY` | Enable security headers middleware (default `true`; only active when `GIN_MODE=release`; `pkg/config/server.go`). |
+| `ENABLE_CORS` | Enable CORS headers middleware (default `true`; `pkg/config/server.go`). |
+| `ENABLE_XSS` | Enable XSS protection middleware (default `true`; only active when `GIN_MODE=release`; `pkg/config/server.go`). |
+| `ENABLE_REQUEST_ID` | Enable request ID generation and response header (default `true`; `pkg/config/server.go`). |
+| `ENABLE_LOGGING` | Enable request logging to MongoDB (default `true`; `pkg/config/server.go`). |
+| `ENABLE_API_KEY_AUTH` | Enable API Key authentication via `X-API-Key` header (default `true`; `pkg/config/server.go`). |
+| `ENABLE_JWT_AUTH` | Enable JWT authentication via `Authorization: Bearer` header (default `true`; `pkg/config/server.go`). |
 
 To generate URL-safe random values for `JWT_SECRET_KEY` and `API_SECRET_KEY`, run:
 
@@ -175,70 +184,6 @@ The API is documented using Swagger and can be accessed at:
 ```
 http://localhost:8001/swagger/index.html
 ```
-
-### Swagger Documentation Maintenance
-
-Swagger docs are generated from [swag](https://github.com/swaggo/swag) annotations in the Go source code. The generated files live in [`docs/`](./docs) and **must be committed** to the repository.
-
-#### Workflow
-
-When adding or modifying an API endpoint:
-
-1. **Update handler annotations** in [`pkg/api/`](./pkg/api) (`books.go`, `user.go`, etc.). Top-level API metadata (`@title`, `@BasePath`, `@securityDefinitions`) lives in [`cmd/server/main.go`](./cmd/server/main.go).
-2. **Format annotations** to ensure consistent style:
-
-   ```bash
-   make swagger-fmt
-   ```
-
-3. **Regenerate docs**:
-
-   ```bash
-   make swagger-gen
-   ```
-
-   Or run both in one step:
-
-   ```bash
-   make swagger
-   ```
-
-4. **Commit** the changes in `docs/` along with your handler changes.
-
-#### Make Targets
-
-| Target | Description |
-|--------|-------------|
-| `make swagger-install` | Install the pinned `swag` CLI tool (`v1.16.4`). |
-| `make swagger-fmt` | Format Swagger annotations in `cmd/` and `pkg/`. |
-| `make swagger-gen` | Regenerate `docs/docs.go`, `docs/swagger.json`, and `docs/swagger.yaml`. |
-| `make swagger` | Run `swagger-fmt` then `swagger-gen`. |
-| `make swagger-check` | CI check — fails if `docs/` is out of sync with annotations **or** if generated definitions still reference `models.*` instead of `contract.*` DTOs. |
-
-#### Contract DTOs
-
-All Swagger annotations reference types from [`pkg/contract/`](./pkg/contract), **not** from [`pkg/models/`](./pkg/models). The `contract` package contains API-level request/response DTOs that are independent from the internal database entities. This separation ensures:
-
-- API documentation stays stable even when internal models change
-- Response fields are explicitly defined (no accidental exposure of internal fields)
-- The API boundary is documented as code
-
-When adding a new endpoint:
-
-1. Define request/response DTOs in `pkg/contract/` (e.g. `contract.CreateBookRequest`, `contract.BookDTO`)
-2. Reference them in handler annotations: `@Success 201 {object} contract.BookDTO`
-3. Never reference `models.*` types in Swagger annotations
-
-The `swagger-check` target enforces this by grepping for `models.` in the generated docs.
-
-#### Sources of Truth
-
-- **Contract DTOs** in `pkg/contract/*.go` — API request/response types (the public boundary).
-- **Handler comments** in `pkg/api/*.go` — per-endpoint `@Summary`, `@Description`, `@Param`, `@Success`, `@Failure`, `@Router`, `@Security` (must reference `contract.*` types).
-- **Global annotations** in `cmd/server/main.go` — `@title`, `@version`, `@BasePath`, `@securityDefinitions`, `@externalDocs`.
-- **Generated artifacts** in `docs/` — `docs.go` (Go source embedding the spec), `swagger.json`, `swagger.yaml`.
-
-After any handler, route, or DTO change, run `make swagger` and commit the `docs/` diff. The `swagger-check` target (suitable for CI) verifies the generated files match the current annotations **and** use contract DTOs exclusively.
 
 ## Usage
 

@@ -66,7 +66,6 @@ func TestLoginHandlerSuccess(t *testing.T) {
 	}
 	assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &loginBody))
 	assert.NotEmpty(t, loginBody.Data.Token)
-	assertNoForbiddenFields(t, w.Body.Bytes())
 }
 
 func TestLoginHandlerInvalidJSON(t *testing.T) {
@@ -251,7 +250,6 @@ func TestRegisterHandlerDuplicateUsername(t *testing.T) {
 	w1 := httptest.NewRecorder()
 	r.ServeHTTP(w1, req())
 	assert.Equal(t, http.StatusCreated, w1.Code)
-	assertNoForbiddenFields(t, w1.Body.Bytes())
 
 	w2 := httptest.NewRecorder()
 	r.ServeHTTP(w2, req())

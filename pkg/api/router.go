@@ -2,9 +2,7 @@ package api
 
 import (
 	"os"
-	"strconv"
 	"strings"
-	"time"
 
 	"golang-rest-api-template/pkg/cache"
 	"golang-rest-api-template/pkg/middleware"
@@ -15,15 +13,13 @@ import (
 	"github.com/gin-gonic/gin"
 	swaggerfiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.uber.org/zap"
 	"gorm.io/gorm"
-
-	"golang.org/x/time/rate"
 )
 
 // NewRouter builds the Gin engine with middleware, Swagger, and API routes.
-func NewRouter(logger *zap.Logger, mongoCollection *mongo.Collection, db *gorm.DB, redisClient cache.Cache) *gin.Engine {
+// The middleware chain is fully configured by the caller (e.g. config layer from env)
+// and injected as a dependency - this function does not read environment variables.
+func NewRouter(chain middleware.ChainConfig, db *gorm.DB, redisClient cache.Cache) *gin.Engine {
 	books := NewBookHandler(repository.NewGormBookStore(db), redisClient)
 	users := NewUserHandler(repository.NewGormUserStore(db))
 
@@ -31,34 +27,43 @@ func NewRouter(logger *zap.Logger, mongoCollection *mongo.Collection, db *gorm.D
 	if err := configureTrustedProxies(r); err != nil {
 		panic("api: trusted proxies: " + err.Error())
 	}
-	registerProbeRoutes(r, db, redisClient, mongoCollection)
+	registerProbeRoutes(r, db, redisClient, chain.Logger.MongoCollection)
 
-	r.Use(middleware.MaxRequestBody(maxRequestBodyBytesFromEnv()))
-	r.Use(middleware.RequestID())
-
-	//r.Use(gin.Logger())
-	r.Use(middleware.Logger(logger, mongoCollection))
-	if gin.Mode() == gin.ReleaseMode {
-		r.Use(middleware.Security())
-		r.Use(middleware.Xss())
-	}
-	r.Use(middleware.Cors())
-	r.Use(middleware.RateLimiter(rate.Every(1*time.Minute), 60)) // 60 requests per minute
+	r.Use(chain.GlobalHandlers()...)
 
 	docs.SwaggerInfo.BasePath = "/api/v1"
 	v1 := r.Group("/api/v1")
-	v1.Use(middleware.RequestContextTimeoutFromEnv())
+	v1.Use(middleware.RequestContextTimeout(chain.RequestTimeout.Duration))
 	{
-		v1.GET("/", books.Healthcheck)
-		v1.GET("/books", middleware.APIKeyAuth(), books.FindBooks)
-		v1.POST("/books", middleware.APIKeyAuth(), middleware.JWTAuth(), books.CreateBook)
-		v1.GET("/books/:id", middleware.APIKeyAuth(), books.FindBook)
-		v1.PUT("/books/:id", middleware.APIKeyAuth(), middleware.JWTAuth(), books.UpdateBook)
-		v1.PATCH("/books/:id", middleware.APIKeyAuth(), middleware.JWTAuth(), books.PatchBook)
-		v1.DELETE("/books/:id", middleware.APIKeyAuth(), middleware.JWTAuth(), books.DeleteBook)
+		authChain := middleware.NewChainBuilder().
+			WithoutJWTAuth().
+			WithAPIKeyAuth()
 
-		v1.POST("/login", middleware.APIKeyAuth(), users.LoginHandler)
-		v1.POST("/register", middleware.APIKeyAuth(), users.RegisterHandler)
+		fullAuthChain := middleware.NewChainBuilder().
+			WithAPIKeyAuth().
+			WithJWTAuth()
+
+		if !chain.APIKeyAuth.Enabled {
+			authChain.WithoutAPIKeyAuth()
+			fullAuthChain.WithoutAPIKeyAuth()
+		}
+		if !chain.JWTAuth.Enabled {
+			fullAuthChain.WithoutJWTAuth()
+		}
+
+		authChainConfig := authChain.Build()
+		fullAuthChainConfig := fullAuthChain.Build()
+
+		v1.GET("/", books.Healthcheck)
+		v1.GET("/books", append(authChainConfig.AuthHandlers(), books.FindBooks)...)
+		v1.POST("/books", append(fullAuthChainConfig.FullAuthHandlers(), books.CreateBook)...)
+		v1.GET("/books/:id", append(authChainConfig.AuthHandlers(), books.FindBook)...)
+		v1.PUT("/books/:id", append(fullAuthChainConfig.FullAuthHandlers(), books.UpdateBook)...)
+		v1.PATCH("/books/:id", append(fullAuthChainConfig.FullAuthHandlers(), books.PatchBook)...)
+		v1.DELETE("/books/:id", append(fullAuthChainConfig.FullAuthHandlers(), books.DeleteBook)...)
+
+		v1.POST("/login", append(authChainConfig.AuthHandlers(), users.LoginHandler)...)
+		v1.POST("/register", append(authChainConfig.AuthHandlers(), users.RegisterHandler)...)
 	}
 	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerfiles.Handler))
 
@@ -82,18 +87,4 @@ func configureTrustedProxies(engine *gin.Engine) error {
 		}
 	}
 	return engine.SetTrustedProxies(list)
-}
-
-// maxRequestBodyBytesFromEnv returns REQUEST_MAX_BODY_BYTES or the middleware
-// default (1 MiB). Invalid or non-positive values panic at process startup.
-func maxRequestBodyBytesFromEnv() int64 {
-	s := strings.TrimSpace(os.Getenv("REQUEST_MAX_BODY_BYTES"))
-	if s == "" {
-		return middleware.DefaultMaxRequestBodyBytes
-	}
-	n, err := strconv.ParseInt(s, 10, 64)
-	if err != nil || n <= 0 {
-		panic("api: REQUEST_MAX_BODY_BYTES must be a positive integer (bytes): " + s)
-	}
-	return n
 }

@@ -8,11 +8,9 @@ RUN go mod download
 
 COPY . .
 
-# Swagger docs: pin swag to match Makefile (SWAG_VERSION).
+# Pin this version instead of @latest.
 RUN go install github.com/swaggo/swag/cmd/swag@v1.16.4
 
-# Regenerate docs from annotations before building the binary.
-# This ensures the embedded swagger spec matches the source code.
 RUN swag init -g ./cmd/server/main.go -o ./docs
 
 RUN CGO_ENABLED=1 go build -o /out/server ./cmd/server/main.go

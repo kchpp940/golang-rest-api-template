@@ -6,6 +6,7 @@ import (
 	"golang-rest-api-template/pkg/api"
 	"golang-rest-api-template/pkg/auth"
 	"golang-rest-api-template/pkg/cache"
+	"golang-rest-api-template/pkg/config"
 	"golang-rest-api-template/pkg/database"
 	"golang-rest-api-template/pkg/middleware"
 	"log"
@@ -95,7 +96,9 @@ func main() {
 	// Gin's init already applied os.Getenv("GIN_MODE"); do not override here.
 	// Use GIN_MODE=release in production so Security/XSS middleware run (pkg/api/router.go).
 
-	r := api.NewRouter(logger, mongo, db, redisClient)
+	serverCfg := config.LoadServerConfigFromEnv()
+	chain := config.NewChainConfig(serverCfg, logger, mongo)
+	r := api.NewRouter(chain, db, redisClient)
 
 	const (
 		serverAddr          = ":8001"

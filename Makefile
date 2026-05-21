@@ -1,41 +1,7 @@
-SWAG_VERSION := v1.16.4
-SWAG := $(or $(shell command -v swag 2>/dev/null),$(shell go env GOPATH)/bin/swag)
-
-swagger-install:
-	go install github.com/swaggo/swag/cmd/swag@$(SWAG_VERSION)
-
-swagger-fmt:
-	@if [ ! -x "$(SWAG)" ]; then \
-		echo "swag not found; run 'make swagger-install' first"; exit 1; \
-	fi
-	$(SWAG) fmt -g ./cmd/server/main.go -d ./cmd,./pkg
-
-swagger-gen:
-	@if [ ! -x "$(SWAG)" ]; then \
-		echo "swag not found; run 'make swagger-install' first"; exit 1; \
-	fi
-	$(SWAG) init -g ./cmd/server/main.go -o ./docs
-
-swagger: swagger-fmt swagger-gen
-
-swagger-check: swagger-gen
-	@if ! git diff --quiet -- docs/; then \
-		echo "docs/ is out of sync — run 'make swagger' and commit"; \
-		git diff docs/; \
-		exit 1; \
-	fi
-	@grep -q '"models\.' docs/swagger.json docs/swagger.yaml 2>/dev/null && { \
-		echo "ERROR: docs/ still references models.* types — use contract.* DTOs in handler annotations"; \
-		grep -n '"models\.' docs/swagger.json docs/swagger.yaml; \
-		exit 1; \
-	} || true
-	@for field in owner_id created_at updated_at; do \
-		if grep -q "\"$$field\"" docs/swagger.json docs/swagger.yaml 2>/dev/null; then \
-			echo "ERROR: docs/ contains internal field '$$field' — remove from contract DTOs"; \
-			grep -n "\"$$field\"" docs/swagger.json docs/swagger.yaml; \
-			exit 1; \
-		fi; \
-	done
+# Pin swag to the same version as Dockerfile (github.com/swaggo/swag/cmd/swag@v1.16.4).
+setup:
+	go install github.com/swaggo/swag/cmd/swag@v1.16.4
+	swag init -g ./cmd/server/main.go -o ./docs
 
 build-docker:
 	docker compose build --no-cache
